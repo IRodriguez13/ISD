@@ -735,6 +735,7 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
     import curses
 
     rows: list[tuple[str, str, str]] = []
+    package_ready = {short: recipe_ready(short) for short in EXTRAS}
     if profile == "custom":
         rows.extend([
             ("choice", "INIT_SYSTEM", "Init system"),
@@ -781,7 +782,7 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
                     cfgkey = f"CONFIG_{'PKG' if kind == 'pkg' else 'APPLET'}_{key}"
                     value = data.get(cfgkey, "n")
                     marker = "*" if value == "y" else " "
-                    unavailable = kind == "pkg" and not recipe_ready(key)
+                    unavailable = kind == "pkg" and not package_ready[key]
                     suffix = " [unavailable]" if unavailable else ""
                     text = f"    [{marker}] {label}{suffix}"
                 try:
@@ -809,7 +810,7 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
                     message = "glibc is blocked until Docker+QEMU verification; musl remains selected"
                     data[key] = "musl"
                 elif kind in {"pkg", "applet"}:
-                    if kind == "pkg" and not recipe_ready(key):
+                    if kind == "pkg" and not package_ready[key]:
                         message = f"{label}: package recipe unavailable"
                         continue
                     cfgkey = f"CONFIG_{'PKG' if kind == 'pkg' else 'APPLET'}_{key}"

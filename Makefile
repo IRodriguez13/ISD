@@ -56,7 +56,10 @@ endif
 
 PKG_STAMPS := $(addprefix $(STAMP_PACKAGES)/,$(RESOLVED_PACKAGES))
 
-# Overlay / rootfs inputs for the rootfs stamp graph.
+# Overlay discovery is needed only by the rootfs graph.  Keeping the find out
+# of help/configuration targets avoids a recursive filesystem walk before a
+# TUI can start, while preserving the exact stamp inputs for image builds.
+ifeq ($(ISD_NEEDS_PATHS),1)
 ROOTFS_FIND_DIRS := rootfs/base rootfs/etc rootfs/root \
 	profiles/$(PROFILE) rootfs/arch/$(ARCH) rootfs/local
 ROOTFS_INPUTS := \
@@ -67,6 +70,10 @@ ROOTFS_INPUTS := \
 	profiles/$(PROFILE)/applets.txt \
 	$(wildcard .isdconfig.d/$(PROFILE)) \
 	$(shell find $(ROOTFS_FIND_DIRS) -type f 2>/dev/null)
+else
+ROOTFS_FIND_DIRS :=
+ROOTFS_INPUTS :=
+endif
 
 .PHONY: all fetch headers build build-packages build-services build-tests \
 	disk rootfs rootfs-tree rootfs-manifest rootfs-tar image-minix image-ext2-root image \
