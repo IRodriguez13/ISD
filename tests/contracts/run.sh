@@ -290,6 +290,8 @@ grep -q 'ir0_keymap_apply_file' services/runit_console_run.c \
 	&& ok "D console applies /etc/keymap" || bad "D console missing keymap apply"
 grep -q 'usr/bin/keymap' scripts/stage-rootfs.sh \
 	&& ok "D stage installs keymap" || bad "D stage missing keymap"
+grep -q 'KD_SKBENT' lib/ir0_keymap.c && ! grep -rqE '__NR_keymap|syscall_linux\.h' lib services \
+	&& ok "D keymap uses KDSKBENT, no IR0-only syscall" || bad "D keymap uses an IR0-only syscall"
 
 CFGT="$TMP/isdconfig-t"
 PROFILE=minimal ISD_CONFIG="$CFGT" python3 scripts/isdconfig.py --config "$CFGT" defconfig --force

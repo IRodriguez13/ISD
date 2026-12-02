@@ -50,7 +50,7 @@ int main(int argc, char **argv)
 		}
 		if (ir0_keymap_set(layout) != 0)
 		{
-			perror("keymap: keymap_set");
+			perror("keymap: KDSKBENT");
 			return 1;
 		}
 		if (ir0_keymap_write_file(IR0_KEYMAP_FILE, layout) != 0)
@@ -65,7 +65,7 @@ int main(int argc, char **argv)
 	cur = ir0_keymap_get();
 	if (cur < 0)
 	{
-		perror("keymap: keymap_get");
+		perror("keymap: KDGKBENT");
 		return 1;
 	}
 	printf("%s\n", ir0_keymap_name(cur));

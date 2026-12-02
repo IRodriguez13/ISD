@@ -27,8 +27,9 @@ Serial tags: `CONSOLE_SESSION_START` / `END` / `SEGV` / `SIGNAL` / `RESUME` /
 
 ## Keyboard layout
 
-On start (and again after firstboot), the console applies `/etc/keymap` via IR0
-syscalls `keymap_set` / `keymap_get` (`us` or `latam`). Users change it with
+On start (and again after firstboot), the console applies `/etc/keymap` through
+the Linux console ioctls `KDSKBENT` / `KDGKBENT` on `/dev/tty0` (`us` or
+`latam`); no IR0-specific syscall is involved. Users change it with
 `/usr/bin/keymap`. Firstboot wizard prompts for the layout on minimal/desktop.
 
 ## Pack / applets notes

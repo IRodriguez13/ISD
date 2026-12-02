@@ -7,7 +7,8 @@
  * See the LICENSE file in the project root for full license information.
  *
  * File: ir0_keymap.c
- * Description: keymap_set/get wrappers + /etc/keymap persistence.
+ * Description: layout switch through the Linux KDGKBENT/KDSKBENT console
+ * ioctls + /etc/keymap persistence.
  */
 
 /* SPDX-License-Identifier: GPL-3.0-only */
@@ -21,7 +22,62 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <ir0/syscall_linux.h>
+#include <sys/ioctl.h>
+
+/* Linux console keymap ABI (linux/kd.h, linux/keyboard.h). */
+#define KD_GKBENT	0x4B46
+#define KD_SKBENT	0x4B47
+#define KD_NORMTAB	0
+#define KD_SHIFTTAB	1
+#define KD_NR_KEYS	64
+#define KD_HOLE		0x0200
+#define KD_KT_LATIN	0
+#define KD_KT_LETTER	11
+/* Keycode whose symbol tells the layouts apart: '-' (us) / '\'' (latam). */
+#define KD_PROBE_KEY	12
+
+struct kd_kbentry
+{
+	unsigned char kb_table;
+	unsigned char kb_index;
+	unsigned short kb_value;
+};
+
+/* Printable keys by keycode; 0 keeps the console default (function keys...). */
+static const char layout_keys[2][2][KD_NR_KEYS] = {
+	[IR0_KBD_LAYOUT_US] = {
+		"\0\0" "1234567890-=\0\0" "qwertyuiop[]\0\0" "as"
+		"dfghjkl;'`\0\\" "zxcvbnm,./\0*\0 ",
+		"\0\0" "!@#$%^&*()_+\0\0" "QWERTYUIOP{}\0\0" "AS"
+		"DFGHJKL:\"~\0|" "ZXCVBNM<>?\0*\0 ",
+	},
+	[IR0_KBD_LAYOUT_LATAM] = {
+		"\0\0" "1234567890'\0\0\0" "qwertyuiop\0+\0\0" "as"
+		"dfghjkl\0{|\0}" "zxcvbnm,.-\0*\0 ",
+		"\0\0" "!\"#$%&/()=?\0\0\0" "QWERTYUIOP\0*\0\0" "AS"
+		"DFGHJKL\0[\0\0]" "ZXCVBNM;:_\0*\0 ",
+	},
+};
+
+static int console_open(void)
+{
+	int fd;
+
+	fd = open("/dev/tty0", O_RDWR | O_NOCTTY);
+	if (fd < 0)
+		fd = open("/dev/console", O_RDWR | O_NOCTTY);
+	/* Unprivileged readers still hold the console as their controlling tty. */
+	if (fd < 0)
+		fd = dup(STDIN_FILENO);
+	return fd;
+}
+
+static unsigned short kd_symbol(char ch)
+{
+	if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'))
+		return (unsigned short)((KD_KT_LETTER << 8) | (unsigned char)ch);
+	return (unsigned short)((KD_KT_LATIN << 8) | (unsigned char)ch);
+}
 
 const char *ir0_keymap_name(int layout)
 {
@@ -60,26 +116,65 @@ int ir0_keymap_parse(const char *s)
 
 int ir0_keymap_get(void)
 {
-	long r;
+	struct kd_kbentry ent;
+	int fd;
+	int rc;
 
-	r = syscall(__NR_keymap_get);
-	if (r < 0)
+	fd = console_open();
+	if (fd < 0)
 		return -1;
-	return (int)r;
+	ent.kb_table = KD_NORMTAB;
+	ent.kb_index = KD_PROBE_KEY;
+	ent.kb_value = 0;
+	rc = ioctl(fd, KD_GKBENT, &ent);
+	close(fd);
+	if (rc != 0)
+		return -1;
+	if (ent.kb_value == kd_symbol(layout_keys[IR0_KBD_LAYOUT_US][KD_NORMTAB][KD_PROBE_KEY]))
+		return IR0_KBD_LAYOUT_US;
+	if (ent.kb_value == kd_symbol(layout_keys[IR0_KBD_LAYOUT_LATAM][KD_NORMTAB][KD_PROBE_KEY]))
+		return IR0_KBD_LAYOUT_LATAM;
+	errno = EINVAL;
+	return -1;
 }
 
 int ir0_keymap_set(int layout)
 {
-	long r;
+	struct kd_kbentry ent;
+	unsigned int table;
+	unsigned int key;
+	int fd;
+	int err;
 
 	if (layout != IR0_KBD_LAYOUT_US && layout != IR0_KBD_LAYOUT_LATAM)
 	{
 		errno = EINVAL;
 		return -1;
 	}
-	r = syscall(__NR_keymap_set, (long)layout);
-	if (r < 0)
+	fd = console_open();
+	if (fd < 0)
 		return -1;
+	for (table = KD_NORMTAB; table <= KD_SHIFTTAB; table++)
+	{
+		for (key = 0; key < KD_NR_KEYS; key++)
+		{
+			char ch = layout_keys[layout][table][key];
+
+			if (ch == '\0')
+				continue;
+			ent.kb_table = (unsigned char)table;
+			ent.kb_index = (unsigned char)key;
+			ent.kb_value = kd_symbol(ch);
+			if (ioctl(fd, KD_SKBENT, &ent) != 0)
+			{
+				err = errno;
+				close(fd);
+				errno = err;
+				return -1;
+			}
+		}
+	}
+	close(fd);
 	return 0;
 }
 

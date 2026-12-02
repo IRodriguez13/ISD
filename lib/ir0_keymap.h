@@ -7,7 +7,7 @@
  * See the LICENSE file in the project root for full license information.
  *
  * File: ir0_keymap.h
- * Description: Userspace keyboard layout switch (IR0 keymap_set/get).
+ * Description: Userspace keyboard layout switch (Linux KDGKBENT/KDSKBENT).
  */
 
 /* SPDX-License-Identifier: GPL-3.0-only */
@@ -17,7 +17,7 @@
 
 #define IR0_KEYMAP_FILE "/etc/keymap"
 
-/* Match includes/ir0/input_backend.h / KEYBOARD_LAYOUT_*. */
+/* Layout ids; the kernel only sees keymap entries, never these. */
 #define IR0_KBD_LAYOUT_US    0
 #define IR0_KBD_LAYOUT_LATAM 1
 
