@@ -501,7 +501,7 @@ static void print_welcome(enum ir0_product_profile profile)
 		if (access("/bin/ir0-status", X_OK) == 0)
 			snprintf(status, sizeof(status), "  Status:  ir0-status\n");
 		snprintf(banner, sizeof(banner),
-			 "\nWelcome to IR0/Unix\n"
+			 "\nIR0 Software Distribution\n"
 			 "  Kernel:  %s %s\n"
 			 "  Machine: %s · %s\n"
 			 "  Uptime:  %s s\n"
@@ -513,7 +513,7 @@ static void print_welcome(enum ir0_product_profile profile)
 			 uptime[0] ? uptime : "unknown",
 			 docs, status,
 			 profile == PROFILE_DEVELOPMENT
-				 ? "\nIR0/Unix development environment\n"
+				 ? "\nIR0 Software Distribution development environment\n"
 				   "WARNING: automatic root login is enabled\n"
 				 : "");
 	}

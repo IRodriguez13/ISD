@@ -362,7 +362,7 @@ static int wizard_interactive(void)
 
 	admin_tool_label(admin_tool, sizeof(admin_tool));
 
-	puts("\nWelcome to IR0/Unix\n");
+	puts("\nIR0 Software Distribution\n");
 	puts("Create your account on first boot.");
 	printf("This password is also used for admin tasks via %s.\n\n", admin_tool);
 
