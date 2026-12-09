@@ -115,8 +115,13 @@ keymap us
 The console service applies `/etc/keymap` at start. Firstboot wizard asks
 `us|latam` (default `us`). Do **not** enable BusyBox `CONFIG_LOADKMAP` for this.
 
-`make fetch` downloads into `packages/<name>/dist` and unpacks to
-`packages/<name>/src` only when missing (safe to re-run offline).
+`make fetch` downloads atomically into `packages/<name>/dist` and unpacks to
+`packages/<name>/src` only when missing. Once `src/` exists it is the cached
+build input: rerunning the command performs no network access and does not
+replace the archive. A checksum failure on an archive with no source tree
+refreshes only that archive; `make distclean` is the explicit source-cache
+invalidation path. The `pack-extract` helper follows the same rule for its
+pinned upstream and dependency archives.
 `packages/doom/` uses a custom `fetch.sh` (sources from `IR0_ROOT/setup/doom`).
 
 `make clear` (or its compatibility alias `make clean`) removes only the active
