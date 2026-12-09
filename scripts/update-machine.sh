@@ -3,7 +3,7 @@
 # Update userspace payload on a persistent machine disk (ISD-owned; IR0 supplies inject tool).
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 IR0_ROOT="${IR0_ROOT:?IR0_ROOT is required}"
 ARCH="${ARCH:-x86_64}"
 PROFILE="${PROFILE:-minimal}"

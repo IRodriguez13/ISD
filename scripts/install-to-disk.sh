@@ -3,7 +3,7 @@
 # Compatibility wrapper: stage rootfs tree, then pack into MINIX disk.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 DISK="${1:?usage: install-to-disk.sh DISK_IMAGE}"
 PROFILE="${IR0_PRODUCT_PROFILE:-minimal}"
 ARCH="${ARCH:-x86_64}"

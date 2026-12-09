@@ -26,8 +26,8 @@ if [[ ! -f "$FRAG" ]]; then
 	exit 1
 fi
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FRAG_ABS="$(cd "$(dirname "$FRAG")" && pwd)/$(basename "$FRAG")"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
+FRAG_ABS="$(CDPATH= cd -- "$(dirname "$FRAG")" && pwd)/$(basename "$FRAG")"
 DEFCONFIG="${FRAG_ABS%.config}_defconfig"
 
 if [[ ! -f "$DEFCONFIG" ]]; then

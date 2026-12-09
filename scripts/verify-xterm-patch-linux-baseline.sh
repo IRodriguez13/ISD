@@ -8,7 +8,7 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 PATCH_DIR="${ROOT}/patches/xterm"
 TARBALL="${ROOT}/packages/xterm/dist/xterm-411.tgz"
 REPRO_SRC="${PATCH_DIR}/linux-baseline-repro.c"

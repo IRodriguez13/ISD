@@ -3,7 +3,7 @@
 # Fail if the canonical product tree contains known personal/lab identities.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 PROFILE="${PROFILE:-minimal}"
 ARCH="${ARCH:-x86_64}"
 TREE="${1:-${ROOTFS_OUT:-${ROOT}/out/${ARCH}/rootfs}/${PROFILE}}"

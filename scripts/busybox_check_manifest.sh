@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 ARCH="${ARCH:-x86_64}"
 BUSYBOX_BIN="${1:-${FASE50_BUSYBOX_BIN:-$ROOT/out/${ARCH}/busybox-full}}"
 MANIFEST="${2:-$ROOT/packages/busybox/required_applets.txt}"

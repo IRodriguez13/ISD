@@ -10,7 +10,7 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 BUSYBOX_SRC="${BUSYBOX_SRC:-$ROOT/packages/busybox/src}"
 FRAG="${1:-$ROOT/packages/busybox/fase58_busybox.config}"
 OLDCONFIG_TIMEOUT="${OLDCONFIG_TIMEOUT:-180}"
@@ -24,7 +24,7 @@ if [[ ! -d "$BUSYBOX_SRC" ]]; then
 	exit 1
 fi
 
-FRAG_ABS="$(cd "$(dirname "$FRAG")" && pwd)/$(basename "$FRAG")"
+FRAG_ABS="$(CDPATH= cd -- "$(dirname "$FRAG")" && pwd)/$(basename "$FRAG")"
 OUT="${FRAG_ABS%.config}_defconfig"
 BASE="allnoconfig"
 if grep -qE '^[[:space:]]*#[[:space:]]*IR0_BASE=defconfig[[:space:]]*$' "$FRAG_ABS"; then

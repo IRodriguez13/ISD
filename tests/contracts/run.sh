@@ -19,6 +19,18 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== ISD contracts (A–H) ==="
 
+# --- H0: helpers are safe when invoked from a CDPATH-enabled Linux shell ----
+echo "-- H0 host shell portability --"
+unsafe_cd="$(grep -RIlE 'ROOT="\$\(cd ' scripts packages/*/fetch.sh 2>/dev/null || true)"
+[ -z "$unsafe_cd" ] && ok "H0 helpers isolate CDPATH while resolving roots" \
+	|| bad "H0 CDPATH-sensitive helpers: $unsafe_cd"
+if CDPATH=/tmp scripts/find-doom-iwad.sh >/dev/null 2>&1; then
+	ok "H0 find-doom-iwad runs with host CDPATH"
+else
+	# No IWAD is a valid host result; path resolution must still be clean.
+	case "$?" in 1) ok "H0 find-doom-iwad runs with host CDPATH" ;; *) bad "H0 find-doom-iwad failed unexpectedly" ;; esac
+fi
+
 # --- M: Make interface (mk/targets.mk ↔ make help) --------------------------
 echo "-- M make help --"
 help_check=$(scripts/check-make-help.sh 2>&1) && ok "M every target classified, public ones described" \

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 TREE="${1:?usage: rootfs-check.sh TREE}"
 PROFILE="${PROFILE:-minimal}"
 ARCH="${ARCH:-x86_64}"

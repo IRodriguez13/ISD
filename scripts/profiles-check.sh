@@ -3,7 +3,7 @@
 # Validate profile applets ⊆ busybox-full and required profile files exist.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
 source "${ROOT}/scripts/toolchain.sh"
 FULL="${PRODUCT_OUT}/busybox-full"

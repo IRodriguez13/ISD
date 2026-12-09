@@ -14,8 +14,8 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-IR0_ROOT="${IR0_ROOT:-$(cd "${ROOT}/../IR0" 2>/dev/null && pwd || true)}"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
+IR0_ROOT="${IR0_ROOT:-$(CDPATH= cd -- "${ROOT}/../IR0" 2>/dev/null && pwd || true)}"
 
 RUN_ONLY=0
 if [ "${1:-}" = "--run-only" ]; then

@@ -6,7 +6,7 @@
 set -euo pipefail
 
 NAME="${1:?usage: apply-isd-patches.sh <package>}"
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 SRC="${ROOT}/packages/${NAME}/src"
 
 [ -d "$SRC" ] || {

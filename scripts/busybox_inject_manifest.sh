@@ -7,8 +7,8 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-IR0_ROOT="${IR0_ROOT:-$(cd "${ROOT}/../IR0" 2>/dev/null && pwd || true)}"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
+IR0_ROOT="${IR0_ROOT:-$(CDPATH= cd -- "${ROOT}/../IR0" 2>/dev/null && pwd || true)}"
 
 DISK="${1:?usage: busybox_inject_manifest.sh DISK [BUSYBOX_BIN] [MANIFEST]}"
 ARCH="${ARCH:-x86_64}"

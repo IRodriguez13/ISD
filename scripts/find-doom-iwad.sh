@@ -13,7 +13,7 @@
 #   ISD_DOOM_SKIP_AUTODISCOVER=1 — only honour ISD_DOOM_IWAD (contracts/CI)
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 IR0_ROOT="${IR0_ROOT:-${ROOT}/../IR0}"
 
 _names=(doom1.wad DOOM1.WAD doom.wad DOOM.WAD)

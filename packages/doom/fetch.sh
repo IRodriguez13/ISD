@@ -3,7 +3,7 @@
 # Doom sources live in the IR0 tree (setup/doom/). No tarball fetch.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)"
 IR0_ROOT="${IR0_ROOT:-${ROOT}/../IR0}"
 PORT="${IR0_ROOT}/setup/doom/doomgeneric_ir0.c"
 UPSTREAM="${IR0_ROOT}/setup/doom/upstream/doomgeneric"

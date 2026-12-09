@@ -3,7 +3,7 @@
 # Build product and/or smoke service ELFs into separate output trees.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 # shellcheck disable=SC1091
 source "${ROOT}/scripts/toolchain.sh"
 MODE="${1:-product}"

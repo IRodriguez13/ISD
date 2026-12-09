@@ -3,7 +3,7 @@
 # MINIX adapter: pack a finished rootfs tree into disk.img via IR0 inject tooling.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 TREE="${1:?usage: pack-minix.sh ROOTFS_TREE DISK}"
 DISK="${2:?usage: pack-minix.sh ROOTFS_TREE DISK}"
 IR0_ROOT="${IR0_ROOT:-${ROOT}/../IR0}"

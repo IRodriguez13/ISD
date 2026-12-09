@@ -4,7 +4,7 @@
 # that we compile (excluding upstream tarball trees under packages/*/src).
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
 SYS="${IR0_UAPI_SYSROOT:-${ROOT}/sysroot}"
 fail=0
 
