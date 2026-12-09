@@ -28,12 +28,33 @@ ISD_SELECTION_FILE := $(CURDIR)/.isd/selection.mk
 -include $(ISD_SELECTION_FILE)
 PROFILE  ?= desktop
 ARCH     ?= x86_64
-# Limit nested package builds on memory-constrained hosts.  The outer Make
-# still honours its own -j flag; increase ISD_JOBS deliberately if needed.
-ISD_JOBS ?= 2
+# The outer graph and each package's recursive build have separate budgets.
+# Keep the inner budget conservative: independent packages are parallelized by
+# the top-level graph, while a single package never multiplies that pressure.
+# Explicit values remain available for CI/large builders, but normal users do
+# not need to remember a -j or ISD_JOBS flag.
+ISD_JOBS ?= 1
+ISD_BUILD_JOBS ?= auto
 
 include mk/cli.mk
 include mk/targets.mk
+
+# Choose a bounded outer concurrency from the host instead of guessing a
+# workstation size.  A package build can temporarily use roughly 512--768 MiB
+# (X11 and toolchain packages more), so reserve about 1 GiB per worker and
+# never exceed four workers.  An explicit -j in MAKEFLAGS always wins.
+ifneq ($(ISD_NEEDS_TOOLCHAIN),0)
+ifeq ($(ISD_BUILD_JOBS),auto)
+ISD_HOST_CPUS := $(shell nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+ISD_HOST_MEM_MB := $(shell awk '/MemAvailable:/ {print int($$2/1024); exit}' /proc/meminfo 2>/dev/null || echo 1024)
+ISD_MEM_JOBS := $(shell j=$(ISD_HOST_MEM_MB); [ "$$j" -gt 0 ] || j=1024; j=$$((j/1024)); [ "$$j" -gt 0 ] || j=1; echo "$$j")
+ISD_AUTO_BUILD_JOBS := $(shell j=$(ISD_HOST_CPUS); m=$(ISD_MEM_JOBS); [ "$$j" -lt "$$m" ] && n=$$j || n=$$m; [ "$$n" -gt 4 ] && n=4; [ "$$n" -gt 0 ] || n=1; echo "$$n")
+ISD_BUILD_JOBS := $(ISD_AUTO_BUILD_JOBS)
+endif
+ifneq ($(findstring j,$(MAKEFLAGS)),j)
+MAKEFLAGS += -j$(ISD_BUILD_JOBS)
+endif
+endif
 
 # Ensure out/ exists before toolchain stamp generation.
 # Do not mkdir at parse time — it breaks IR0 release-check-clean fresh guard.

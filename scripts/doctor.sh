@@ -23,6 +23,18 @@ echo "  root:    $ROOT"
 echo "  IR0:     $IR0_ROOT"
 echo "  target:  $ARCH / $PROFILE"
 
+# Match the Makefile's bounded scheduler closely enough to make resource
+# decisions visible before a long build.  This is informational; Make remains
+# the source of truth and explicit -j/ISD_JOBS values still win there.
+host_cpus=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+host_mem_mb=$(awk '/MemAvailable:/ {print int($2/1024); exit}' /proc/meminfo 2>/dev/null || echo 1024)
+mem_jobs=$((host_mem_mb / 1024)); [ "$mem_jobs" -gt 0 ] || mem_jobs=1
+build_jobs=$host_cpus
+[ "$build_jobs" -lt "$mem_jobs" ] || build_jobs=$mem_jobs
+[ "$build_jobs" -gt 4 ] && build_jobs=4
+[ "$build_jobs" -gt 0 ] || build_jobs=1
+echo "  plan:    ${build_jobs} package workers / ${ISD_JOBS:-1} inner job per worker"
+
 need bash "required by the build scripts"
 need python3 "configuration and rootfs tools"
 need make "build orchestration"

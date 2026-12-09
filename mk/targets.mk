@@ -11,7 +11,7 @@ ISD_HELP_GROUPS := build config check integration maintenance
 
 ISD_HELP_TITLE.build := Build
 ISD_TARGETS.build := build isd run fetch headers build-<pkg> plan
-ISD_HELP.build := build the selected distro image (the normal user entry point)
+ISD_HELP.build := build the selected distro image (auto-parallel, RAM-aware)
 ISD_HELP.isd := compatibility alias for build
 ISD_HELP.run := boot the selected image through the sibling IR0 QEMU runner
 ISD_HELP.fetch := download and unpack the sources of the resolved packages

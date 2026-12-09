@@ -80,8 +80,16 @@ The default selection is `x86-64 desktop`. Outputs are ISA-local under
 `out/<arch>/` and `sysroot/<arch>/`, so an x86-64 and aarch64 build cannot
 overwrite one another. Positional selectors such as `make arm minimal` remain
 available for CI and scripted builds, but are not needed for normal use.
-`ISD_JOBS=2` is the conservative default for package sub-builds; raise it
-deliberately on hosts with enough memory.
+The build graph automatically parallelizes independent packages using a
+bounded worker count derived from available CPUs and memory (capped at four),
+while each package keeps one inner job by default. This avoids both the old
+serial desktop build and nested-job memory spikes. `ISD_BUILD_JOBS` and
+`ISD_JOBS` remain explicit escape hatches for CI or large builders.
+
+The `desktop` image is the current basic-X development desktop (TinyX/Xfbdev,
+twm, xterm and small X clients). XFCE is intentionally a later layer; its
+plan is tracked in `docs/xfce-plan.md` and is not silently pulled into the
+default image.
 
 Extras (interactive — packages + BusyBox applets such as `top`):
 
