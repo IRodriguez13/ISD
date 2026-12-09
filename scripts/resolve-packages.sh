@@ -75,11 +75,27 @@ for core in busybox "$INIT_PKG"; do
 	add "$core"
 done
 
-while read -r line || [ -n "${line:-}" ]; do
-	[[ "$line" =~ ^#.*$ || -z "$line" ]] && continue
-	require_recipe "$line" "profiles/${PROFILE}/packages.txt"
-	add "$line"
-done <"$PROF_PKGS"
+load_profile_packages()
+{
+	local prof="$1" depth="${2:-0}" line parent file
+	[ "$depth" -le 8 ] || fail "profile include depth exceeds 8 (cycle near ${prof})"
+	file="${ROOT}/profiles/${prof}/packages.txt"
+	[ -f "$file" ] || fail "included profile ${prof} has no packages.txt"
+	while read -r line || [ -n "${line:-}" ]; do
+		[[ "$line" =~ ^#.*$ || -z "$line" ]] && continue
+		if [[ "$line" == @include\ * ]]; then
+			parent="${line#@include }"
+			[[ "$parent" =~ ^[a-z0-9-]+$ ]] || fail "invalid profile include '${line}' in ${file}"
+			load_profile_packages "$parent" $((depth + 1))
+			continue
+		fi
+		[[ "$line" != @* ]] || fail "unknown package directive '${line}' in ${file}"
+		require_recipe "$line" "profiles/${prof}/packages.txt"
+		add "$line"
+	done <"$file"
+}
+
+load_profile_packages "$PROFILE"
 
 cfg_val() {
 	local key="$1"

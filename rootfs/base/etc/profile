@@ -39,6 +39,7 @@ x) _auto_x=1 ;;
 terminal) _auto_x=0 ;;
 *)
 	[ "$_ir0_profile" = "desktop" ] && _auto_x=1
+	[ "$_ir0_profile" = "development" ] && _auto_x=1
 	;;
 esac
 if [ "$_auto_x" = 1 ] && [ -z "$DISPLAY" ] && [ -x /usr/bin/startx ]; then

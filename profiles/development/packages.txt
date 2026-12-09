@@ -1,5 +1,3 @@
-busybox
-runit
-sudo
-tinycc
-gnumake
+# Development is the basic-X workstation plus lab-only helpers. Keep the
+# desktop package inventory in one place so it cannot drift between profiles.
+@include desktop

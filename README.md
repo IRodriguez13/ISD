@@ -108,7 +108,7 @@ make x86-64 minimal               # apply the saved minimal selection
 | Profile | Role |
 |---------|------|
 | `minimal` | Canonical small image — first-boot user registration + sudo + nano |
-| `development` | Lab only (root autologin / fixtures) |
+| `development` | Basic-X development image (root autologin / fixtures; not production) |
 | `desktop` | **Default** — desktop policy + nano/ncurses |
 | `appliance` | Services only (busybox + runit) |
 
