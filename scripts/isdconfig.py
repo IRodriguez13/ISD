@@ -736,6 +736,19 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
 
     rows: list[tuple[str, str, str]] = []
     package_ready = {short: recipe_ready(short) for short in EXTRAS}
+    # Resolve support once when the UI opens.  This keeps navigation cheap and
+    # makes an ISA-blocked package visibly unavailable before the user toggles
+    # it, instead of failing late during a multi-minute build.
+    try:
+        selected_arch, raw_arch_status = arch_package_status(
+            os.environ.get("ARCH", "x86_64"), [pkg_dirname(short) for short in EXTRAS]
+        )
+        arch_status = {
+            short: raw_arch_status.get(pkg_dirname(short), "unsupported")
+            for short in EXTRAS
+        }
+    except ConfigError:
+        selected_arch, arch_status = os.environ.get("ARCH", "x86_64"), {}
     if profile == "custom":
         rows.extend([
             ("choice", "INIT_SYSTEM", "Init system"),
@@ -768,7 +781,9 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
                 top = current - visible + 1
             stdscr.erase()
             stdscr.addnstr(0, 2, "ISD Distribution Configuration", width - 4, curses.A_BOLD)
-            stdscr.addnstr(1, 2, f"Profile: {profile}   Config: {path}", width - 4)
+            stdscr.addnstr(
+                1, 2, f"Profile: {profile}   ISA: {selected_arch}   Config: {path}", width - 4
+            )
             for screen_y, row_i in enumerate(range(top, min(len(rows), top + visible)), 3):
                 kind, key, label = rows[row_i]
                 attr = curses.A_REVERSE if row_i == current else curses.A_NORMAL
@@ -782,8 +797,17 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
                     cfgkey = f"CONFIG_{'PKG' if kind == 'pkg' else 'APPLET'}_{key}"
                     value = data.get(cfgkey, "n")
                     marker = "*" if value == "y" else " "
-                    unavailable = kind == "pkg" and not package_ready[key]
-                    suffix = " [unavailable]" if unavailable else ""
+                    recipe_missing = kind == "pkg" and not package_ready[key]
+                    arch_blocked = kind == "pkg" and arch_status.get(key) not in (
+                        None, "supported", "buildable"
+                    )
+                    unavailable = recipe_missing or arch_blocked
+                    if recipe_missing:
+                        suffix = " [not packaged]"
+                    elif arch_blocked:
+                        suffix = f" [blocked: {arch_status.get(key)}]"
+                    else:
+                        suffix = ""
                     text = f"    [{marker}] {label}{suffix}"
                 try:
                     stdscr.addnstr(screen_y, 2, text, width - 4, attr)
@@ -813,6 +837,11 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
                     if kind == "pkg" and not package_ready[key]:
                         message = f"{label}: package recipe unavailable"
                         continue
+                    if kind == "pkg" and arch_status.get(key) not in (
+                        None, "supported", "buildable"
+                    ):
+                        message = f"{label}: blocked for {selected_arch} ({arch_status.get(key)})"
+                        continue
                     cfgkey = f"CONFIG_{'PKG' if kind == 'pkg' else 'APPLET'}_{key}"
                     data[cfgkey] = "n" if data.get(cfgkey, "n") == "y" else "y"
                     if kind == "pkg" and data[cfgkey] == "y":
@@ -832,6 +861,16 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
 def cmd_menu(path: Path, profile: str) -> int:
     """Interactive toggle for extras; saves and validates."""
     data = ensure_defaults(parse_cfg(path), profile, path)
+    try:
+        selected_arch, raw_arch_status = arch_package_status(
+            os.environ.get("ARCH", "x86_64"), [pkg_dirname(short) for short in EXTRAS]
+        )
+    except ConfigError:
+        selected_arch, raw_arch_status = os.environ.get("ARCH", "x86_64"), {}
+    arch_status = {
+        short: raw_arch_status.get(pkg_dirname(short), "unsupported")
+        for short in EXTRAS
+    }
 
     # A real terminal gets the sectioned full-screen selector. Keep the line
     # menu below as a portability fallback for restricted consoles/CI shells.
@@ -899,14 +938,20 @@ def cmd_menu(path: Path, profile: str) -> int:
             if not recipe_ready(short):
                 note = f"  (not packaged: packages/{pkg_dirname(short)}/ — cannot enable)"
                 cur = "n"
+            elif arch_status.get(short) not in (None, "supported", "buildable"):
+                note = f"  (blocked on {selected_arch}: {arch_status[short]} — cannot enable)"
+                cur = "n"
             elif short in FUTURE_PACKAGES:
                 note = f"  (packages/{FUTURE_PACKAGES[short]}/)"
             if short in AUTO_DEPS:
                 note += f"  [deps: {', '.join(AUTO_DEPS[short])}]"
             out.write(f"  {key}{note}\n")
             out.flush()
-            if not recipe_ready(short):
-                out.write(f"  {short} [n] (skipped — not packaged)\n")
+            if not recipe_ready(short) or arch_status.get(short) not in (
+                None, "supported", "buildable"
+            ):
+                reason = "not packaged" if not recipe_ready(short) else f"blocked on {selected_arch}"
+                out.write(f"  {short} [n] (skipped — {reason})\n")
                 out.flush()
                 data[key] = "n"
                 continue

@@ -62,13 +62,13 @@ endif
 # build-<pkg> builds one resolved package; build-services/-tests do not.
 ISD_PACKAGE_GOALS := $(filter-out build-packages build-services build-tests,\
 	$(filter build-%,$(MAKECMDGOALS)))
-ISD_RESOLVE_GOALS := isd all build build-packages compat-links elf-audit \
+ISD_RESOLVE_GOALS := isd all build run build-packages compat-links elf-audit \
 	profiles-check rootfs-tree rootfs-manifest rootfs-tar image-minix \
 	image-ext2-root image-root image rootfs rootfs-check release-check \
 	isd-verify-rootfs $(ISD_PACKAGE_GOALS)
 ISD_TOOLCHAIN_GOALS := $(ISD_RESOLVE_GOALS) headers build-services build-tests \
 	toolchain-check uapi-audit image-ext2-home
-ISD_PATH_GOALS := $(ISD_TOOLCHAIN_GOALS) update-machine clear clean distclean \
+ISD_PATH_GOALS := $(ISD_TOOLCHAIN_GOALS) update-machine run clear clean distclean \
 	disk
 ISD_NEEDS_PATHS := 0
 ISD_NEEDS_TOOLCHAIN := 0

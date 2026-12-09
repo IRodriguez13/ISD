@@ -10,11 +10,12 @@
 ISD_HELP_GROUPS := build config check integration maintenance
 
 ISD_HELP_TITLE.build := Build
-ISD_TARGETS.build := isd fetch headers build build-<pkg> plan
-ISD_HELP.isd := build the selected profile image (default action)
+ISD_TARGETS.build := build isd run fetch headers build-<pkg> plan
+ISD_HELP.build := build the selected distro image (the normal user entry point)
+ISD_HELP.isd := compatibility alias for build
+ISD_HELP.run := boot the selected image through the sibling IR0 QEMU runner
 ISD_HELP.fetch := download and unpack the sources of the resolved packages
 ISD_HELP.headers := export the IR0 UAPI headers to sysroot/<arch> only
-ISD_HELP.build := build every resolved package and the IR0 services
 ISD_HELP.build-<pkg> := build one resolved package, e.g. build-busybox
 ISD_HELP.plan := show the resolved packages and ISA blockers (no build)
 
@@ -26,9 +27,10 @@ ISD_HELP.validate-config := validate the selected distribution configuration
 ISD_HELP.resolve-packages := print the resolved package list of the profile
 
 ISD_HELP_TITLE.check := Check
-ISD_TARGETS.check := toolchain-check uapi-audit elf-audit profiles-check \
+ISD_TARGETS.check := doctor toolchain-check uapi-audit elf-audit profiles-check \
 	rootfs-check personal-data-check package-catalog-check isd-contracts \
 	isd-verify-rootfs check-ir0-interface release-check
+ISD_HELP.doctor := check host tools, IR0 integration and the selected package plan
 ISD_HELP.toolchain-check := show the resolved cross toolchain for the ISA
 ISD_HELP.uapi-audit := audit the exported IR0 UAPI headers
 ISD_HELP.elf-audit := check product ELFs match the ISA and are static
@@ -57,7 +59,7 @@ ISD_HELP.help := show this help (no probes)
 ISD_PUBLIC_TARGETS := $(foreach g,$(ISD_HELP_GROUPS),$(ISD_TARGETS.$(g)))
 
 # all: GNU convention for isd.  targets: machine-readable classification.
-ISD_INTERNAL_TARGETS := all FORCE build-packages build-services build-tests \
+ISD_INTERNAL_TARGETS := all FORCE packages build-packages build-services build-tests \
 	compat-links disk targets isd-defconfig print-artifacts-mk image-root \
 	rootfs rootfs-tree rootfs-manifest rootfs-tar image-minix image-ext2-root
 

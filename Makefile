@@ -21,6 +21,11 @@ unexport CDPATH
 IR0_ROOT ?= $(abspath $(CURDIR)/../IR0)
 DISK_MB  ?= 200
 HOME_DISK_MB ?= 64
+# menuconfig persists the user-facing target selection here.  Command-line
+# selectors remain an automation escape hatch, but normal builds do not need
+# PROFILE= or ARCH= variables.
+ISD_SELECTION_FILE := $(CURDIR)/.isd/selection.mk
+-include $(ISD_SELECTION_FILE)
 PROFILE  ?= desktop
 ARCH     ?= x86_64
 # Limit nested package builds on memory-constrained hosts.  The outer Make
@@ -84,14 +89,30 @@ endif
 	compat-links isd-defconfig isdconfig validate-config resolve-packages \
 	plan \
 	print-artifacts print-artifacts-mk update-machine image-ext2-home \
+	run doctor \
 	ai-dev-rules-install isd clear targets $(ISD_DEPRECATED_NAMES) \
 	$(ISD_SELECTOR_GOALS) \
-	$(addprefix build-,$(RESOLVED_PACKAGES))
+	$(addprefix build-,$(RESOLVED_PACKAGES)) packages
 
 all: isd
 
 # One command produces the filesystem artifact selected by the profile.
 isd: image-root
+
+# Public semantic build command.  Keep build-packages as the internal/package
+# graph target; users asking to "build" expect the bootable distro image.
+build: image-root
+
+# Boot the last selected profile through the sibling IR0 tree.  The manifest
+# and selection file provide the arguments; users do not need Make variables.
+run: image-root
+	@test -x "$(IR0_ROOT)/scripts/run_qemu.sh" || { echo "✗ IR0 run helper missing: $(IR0_ROOT)" >&2; exit 1; }
+	@IR0_ISD_ROOT="$(CURDIR)" ARCH="$(ARCH)" PROFILE="$(PROFILE)" \
+		"$(IR0_ROOT)/scripts/run_qemu.sh" console
+
+doctor:
+	@chmod +x scripts/doctor.sh
+	@IR0_ROOT="$(IR0_ROOT)" ARCH="$(ARCH)" PROFILE="$(PROFILE)" scripts/doctor.sh
 
 # Selectors are modifiers, not build variants.  With no explicit action they
 # resolve to `isd`, so both `make arm minimal` and `make x86-64 desktop` work.
@@ -105,11 +126,11 @@ help:
 	@echo "ISD — IR0 userspace builder"
 	@echo ""
 	@echo "  make                         show this help (no probes)"
-	@echo "  make isd                     build desktop for x86-64"
-	@echo "  make x86-64 minimal          build the x86-64 minimal image"
-	@echo "  make arm minimal plan        show what blocks the aarch64 minimal image"
-	@echo "  make x86-64 minimal headers  install IR0 UAPI headers for one ISA"
-	@echo "  make clear arm               remove outputs for one architecture"
+	@echo "  make menuconfig              choose and persist ISA/profile/packages"
+	@echo "  make build                   build the selected bootable distro image"
+	@echo "  make run                     boot the selected image in IR0/QEMU"
+	@echo "  make doctor                  check host tools and package availability"
+	@echo "  make clean                   remove regenerable outputs"
 	@echo ""
 	@echo "Selectors combine with any target: one ISA and one profile."
 	@echo "  ISA:      $(ISD_ARCHES) (aliases: $(filter-out $(ISD_ARCHES),$(ISD_ARCH_ALIASES)))"
@@ -139,6 +160,9 @@ isd-defconfig:
 isdconfig:
 	@chmod +x scripts/isdconfig.py
 	@PROFILE=$(PROFILE) python3 scripts/isdconfig.py menu
+	@mkdir -p "$(dir $(ISD_SELECTION_FILE))"
+	@printf 'PROFILE := %s\nARCH := %s\nISD_CONFIG := %s\n' \
+		"$(PROFILE)" "$(ARCH)" "$(CURDIR)/.isdconfig.d/$(PROFILE)" >"$(ISD_SELECTION_FILE)"
 
 # Familiar alias for the full-screen, sectioned package selector.
 menuconfig: isdconfig
@@ -272,7 +296,9 @@ $(STAMP_SERVICES): $(STAMP_TOOLCHAIN) $(STAMP_UAPI) scripts/build-services.sh \
 
 build-services: $(STAMP_SERVICES)
 
-build: build-packages build-services compat-links
+# Package-only graph retained for CI and recipe development.  The public
+# `build` target above produces the bootable image.
+packages: build-packages build-services compat-links
 
 build-tests: $(STAMP_TOOLCHAIN) $(STAMP_UAPI)
 	@chmod +x scripts/build-services.sh

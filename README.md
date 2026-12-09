@@ -70,16 +70,18 @@ ISD image for `PROFILE` and boots that disk. Legacy inject remains behind
 ```bash
 export IR0_ROOT=../IR0
 make                                # instant help; no compiler or package probe
-make x86-64 minimal                 # build a complete x86-64 minimal image
-make arm minimal                    # same command shape for aarch64
-make x86-64 desktop plan            # inspect an exact selection first
-make menuconfig                     # compose an exact custom distribution
+make menuconfig                     # choose ISA, init and packages; saves selection
+make build                          # build exactly the saved selection
+make run                            # boot that image through IR0/QEMU
+make doctor                         # verify host tools and selected packages
 ```
 
-The default is `make isd` → `x86-64 desktop`. Outputs are ISA-local under
+The default selection is `x86-64 desktop`. Outputs are ISA-local under
 `out/<arch>/` and `sysroot/<arch>/`, so an x86-64 and aarch64 build cannot
-overwrite one another. `ISD_JOBS=2` is the conservative default for package
-sub-builds; raise it deliberately on hosts with enough memory.
+overwrite one another. Positional selectors such as `make arm minimal` remain
+available for CI and scripted builds, but are not needed for normal use.
+`ISD_JOBS=2` is the conservative default for package sub-builds; raise it
+deliberately on hosts with enough memory.
 
 Extras (interactive — packages + BusyBox applets such as `top`):
 

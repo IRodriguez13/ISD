@@ -24,3 +24,4 @@ __pycache__/
 *.pyc
 /AGENTS.md
 /.cursor/
+/.isd/
