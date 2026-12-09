@@ -111,6 +111,27 @@ AFTER=$(cat "$ST")
 scripts/stamp-run.sh "$ST" -- true
 [ -f "$ST" ] && ok "A stamp rewrite on success" || bad "A rewrite failed"
 
+# --- A2: source caches never trigger a network fetch ------------------------
+echo "-- A2 fetch cache --"
+FETCH_ROOT="$TMP/fetch-root"
+mkdir -p "$FETCH_ROOT/scripts" "$FETCH_ROOT/packages/cache/src" "$TMP/fake-bin"
+cp scripts/fetch-package.sh "$FETCH_ROOT/scripts/fetch-package.sh"
+chmod +x "$FETCH_ROOT/scripts/fetch-package.sh"
+printf '%s\n' 'https://invalid.example/cache.tar' >"$FETCH_ROOT/packages/cache/url"
+printf '%s\n' 'cache-root' >"$FETCH_ROOT/packages/cache/srcroot"
+printf '%s  %s\n' '0000000000000000000000000000000000000000000000000000000000000000' \
+	'cache.tar' >"$FETCH_ROOT/packages/cache/sha256"
+printf '#!/bin/sh\nprintf failed >"%s"\nexit 99\n' "$TMP/network-used" \
+	>"$TMP/fake-bin/curl"
+chmod +x "$TMP/fake-bin/curl"
+if (cd "$FETCH_ROOT" && PATH="$TMP/fake-bin:$PATH" CDPATH=/tmp \
+	scripts/fetch-package.sh cache >/dev/null 2>&1); then
+	[ ! -e "$TMP/network-used" ] && ok "A2 cached source skips network" \
+		|| bad "A2 cached source invoked curl"
+else
+	bad "A2 cached source did not complete offline"
+fi
+
 # --- B: extras + resolve + auto-dep nano→ncurses -----------------------------
 echo "-- B extras / resolve --"
 CFG="$TMP/isdconfig-b"
@@ -205,6 +226,11 @@ done
 [ "$shell_profile_ok" = 1 ] \
 	&& ok "C common ash aliases and home-aware prompt stay synchronized" \
 	|| bad "C shell profile aliases/prompt drift"
+grep -q 'IR0 Software Distribution' services/ir0_firstboot.c \
+	&& grep -q 'IR0 Software Distribution' services/runit_console_run.c \
+	&& ! grep -q 'Welcome to IR0/Unix' services/ir0_firstboot.c services/runit_console_run.c \
+	&& ok "C ISD console identifies the software distribution" \
+	|| bad "C stale IR0/Unix welcome banner"
 grep -q 'done <<< "$BB_APPLETS"' scripts/stage-rootfs.sh \
 	&& ! grep -q 'MANIFEST="${PROF_DIR}/applets.txt"' scripts/stage-rootfs.sh \
 	&& ok "C every profile links the complete busybox-full applet set" \

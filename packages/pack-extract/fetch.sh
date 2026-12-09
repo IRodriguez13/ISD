@@ -3,8 +3,8 @@
 # Fetch pack/unpack sources from sibling ../pack-unpack + zlib/libarchive deps.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-PKG="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)"
+PKG="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
 # Upstream renamed the project pack-unpack and moved sources under src/ in
 # 1.6.0; PACK_EXTRACT_ROOT still works for older checkouts.
 PE_ROOT="${PACK_UNPACK_ROOT:-${PACK_EXTRACT_ROOT:-${ROOT}/../pack-unpack}}"
@@ -20,7 +20,16 @@ ZLIB_URL="https://github.com/madler/zlib/releases/download/v${ZLIB_VER}/zlib-${Z
 LIBARCHIVE_URL="https://github.com/libarchive/libarchive/releases/download/v${LIBARCHIVE_VER}/libarchive-${LIBARCHIVE_VER}.tar.gz"
 
 FETCHED_UPSTREAM=""
-if [ ! -f "${PE_ROOT}/src/pack.c" ] || [ ! -f "${PE_ROOT}/src/unpack.c" ]; then
+SOURCE_READY=0
+if [ -f "${SRC}/src/pack.c" ] && [ -f "${SRC}/src/unpack.c" ] \
+	&& [ -f "${SRC}/VERSION" ] \
+	&& [ "$(tr -d '[:space:]' < "${SRC}/VERSION")" = "${PACK_UNPACK_REF#v}" ]; then
+	SOURCE_READY=1
+	echo "  FETCH   pack-unpack ${PACK_UNPACK_REF} (cached)"
+fi
+
+if [ "$SOURCE_READY" -eq 0 ] && \
+	{ [ ! -f "${PE_ROOT}/src/pack.c" ] || [ ! -f "${PE_ROOT}/src/unpack.c" ]; }; then
 	FETCHED_UPSTREAM="$(mktemp -d)"
 	trap 'rm -rf "$FETCHED_UPSTREAM"' EXIT
 	echo "  FETCH   pack-unpack ${PACK_UNPACK_REF} (pinned upstream)"
@@ -34,13 +43,17 @@ if [ ! -f "${PE_ROOT}/src/pack.c" ] || [ ! -f "${PE_ROOT}/src/unpack.c" ]; then
 	PE_ROOT="$FETCHED_UPSTREAM"
 fi
 
-rm -rf "$SRC"
-mkdir -p "$SRC/src" "$SRC/include" "$DIST" "$DEPS"
-cp -a "${PE_ROOT}/src/pack.c" "${PE_ROOT}/src/unpack.c" "$SRC/src/"
-cp -a "${PE_ROOT}/Makefile" "${PE_ROOT}/VERSION" "$SRC/"
-cp -a "${PE_ROOT}/include/." "$SRC/include/"
-[ -f "${PE_ROOT}/COPYING" ] && cp -a "${PE_ROOT}/COPYING" "$SRC/"
-echo "  FETCH   pack-unpack $(tr -d '[:space:]' < "${PE_ROOT}/VERSION") from ${PE_ROOT}"
+if [ "$SOURCE_READY" -eq 0 ]; then
+	rm -rf "$SRC"
+	mkdir -p "$SRC/src" "$SRC/include"
+	cp -a "${PE_ROOT}/src/pack.c" "${PE_ROOT}/src/unpack.c" "$SRC/src/"
+	cp -a "${PE_ROOT}/Makefile" "${PE_ROOT}/VERSION" "$SRC/"
+	cp -a "${PE_ROOT}/include/." "$SRC/include/"
+	[ -f "${PE_ROOT}/COPYING" ] && cp -a "${PE_ROOT}/COPYING" "$SRC/"
+	echo "  FETCH   pack-unpack $(tr -d '[:space:]' < "${PE_ROOT}/VERSION") from ${PE_ROOT}"
+fi
+
+mkdir -p "$DIST" "$DEPS"
 
 fetch_tarball()
 {
@@ -48,8 +61,14 @@ fetch_tarball()
 	local name="$2"
 	local out="${DIST}/${name}"
 	if [ ! -f "$out" ]; then
+		local tmp
+		tmp="$(mktemp "${DIST}/.${name}.download.XXXXXX")"
 		echo "  FETCH   ${name}"
-		curl -fsSL "$url" -o "$out"
+		trap 'rm -f "$tmp"' RETURN
+		curl -fL --retry 2 --retry-delay 1 --connect-timeout 15 "$url" -o "$tmp"
+		tar -tzf "$tmp" >/dev/null
+		mv -f "$tmp" "$out"
+		trap - RETURN
 	else
 		echo "  FETCH   ${name} (cached)"
 	fi
