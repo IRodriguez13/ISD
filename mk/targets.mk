@@ -10,16 +10,13 @@
 ISD_HELP_GROUPS := build config check integration maintenance
 
 ISD_HELP_TITLE.build := Build
-ISD_TARGETS.build := isd fetch headers build build-<pkg> plan rootfs-tree \
-	image-root
+ISD_TARGETS.build := isd fetch headers build build-<pkg> plan
 ISD_HELP.isd := build the selected profile image (default action)
 ISD_HELP.fetch := download and unpack the sources of the resolved packages
 ISD_HELP.headers := export the IR0 UAPI headers to sysroot/<arch> only
 ISD_HELP.build := build every resolved package and the IR0 services
 ISD_HELP.build-<pkg> := build one resolved package, e.g. build-busybox
 ISD_HELP.plan := show the resolved packages and ISA blockers (no build)
-ISD_HELP.rootfs-tree := stage the root filesystem tree out/<arch>/rootfs/<profile>
-ISD_HELP.image-root := pack the tree into the profile ROOT_FS image (minix|ext2)
 
 ISD_HELP_TITLE.config := Configure
 ISD_TARGETS.config := menuconfig isdconfig validate-config resolve-packages
@@ -45,16 +42,8 @@ ISD_HELP.check-ir0-interface := check IR0_ROOT against IR0_ISD_INTERFACE
 ISD_HELP.release-check := run the complete host-side release gate
 
 ISD_HELP_TITLE.integration := IR0 integration
-ISD_TARGETS.integration := isd-defconfig print-artifacts print-artifacts-mk \
-	image-minix image-ext2-root rootfs-manifest rootfs-tar image-ext2-home \
-	update-machine
-ISD_HELP.isd-defconfig := write .isdconfig.d/<profile> defaults if missing
+ISD_TARGETS.integration := print-artifacts image-ext2-home update-machine
 ISD_HELP.print-artifacts := print the artifact manifest IR0 consumes
-ISD_HELP.print-artifacts-mk := same manifest as Make assignments
-ISD_HELP.image-minix := pack the tree into a MINIX root image
-ISD_HELP.image-ext2-root := pack the tree into an ext2 root image
-ISD_HELP.rootfs-manifest := write a manifest of the staged tree
-ISD_HELP.rootfs-tar := write a reproducible tarball of the staged tree
 ISD_HELP.image-ext2-home := create the ext2 home disk and the IR0 boot ISO
 ISD_HELP.update-machine := refresh an IR0 machine with this profile tree
 
@@ -69,7 +58,8 @@ ISD_PUBLIC_TARGETS := $(foreach g,$(ISD_HELP_GROUPS),$(ISD_TARGETS.$(g)))
 
 # all: GNU convention for isd.  targets: machine-readable classification.
 ISD_INTERNAL_TARGETS := all FORCE build-packages build-services build-tests \
-	compat-links disk targets
+	compat-links disk targets isd-defconfig print-artifacts-mk image-root \
+	rootfs rootfs-tree rootfs-manifest rootfs-tar image-minix image-ext2-root
 
 # old:new pairs.  Each old name stays an alias that names its replacement.
 ISD_DEPRECATED_TARGETS := rootfs:image-minix image:image-root clean:clear \
