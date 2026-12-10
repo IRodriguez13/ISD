@@ -176,7 +176,7 @@ isd-verify-rootfs: rootfs-tree personal-data-check rootfs-check rootfs-manifest
 
 linux-baseline-check: rootfs-tree rootfs-check
 	@chmod +x scripts/linux-baseline-check.sh
-	@ARCH=$(ARCH) scripts/linux-baseline-check.sh "$(ROOTFS_DIR)"
+	@ARCH=$(ARCH) PROFILE=$(PROFILE) scripts/linux-baseline-check.sh "$(ROOTFS_DIR)"
 isd-defconfig:
 	@chmod +x scripts/isdconfig.py
 	@PROFILE=$(PROFILE) python3 scripts/isdconfig.py defconfig
