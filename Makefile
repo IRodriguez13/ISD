@@ -74,7 +74,8 @@ endif
 ifeq ($(ISD_NEEDS_RESOLUTION),0)
   RESOLVED_PACKAGES :=
 else
-  RESOLVED_PACKAGES := $(shell PROFILE=$(PROFILE) bash $(CURDIR)/scripts/resolve-packages.sh)
+  RESOLVED_PACKAGES := $(shell PROFILE=$(PROFILE) ISD_CONFIG="$(ISD_CONFIG)" \
+		bash $(CURDIR)/scripts/resolve-packages.sh)
   ifeq ($(strip $(RESOLVED_PACKAGES)),)
     $(error resolve-packages.sh failed or returned empty for PROFILE=$(PROFILE))
   endif
@@ -94,6 +95,7 @@ ROOTFS_INPUTS := \
 	profiles/$(PROFILE)/packages.txt \
 	profiles/$(PROFILE)/services.txt \
 	profiles/$(PROFILE)/applets.txt \
+	$(ISD_CONFIG) \
 	$(wildcard .isdconfig.d/$(PROFILE)) \
 	$(shell find $(ROOTFS_FIND_DIRS) -type f 2>/dev/null)
 else
@@ -198,18 +200,18 @@ isdconfig menuconfig: PROFILE := custom
 
 validate-config:
 	@chmod +x scripts/isdconfig.py scripts/resolve-packages.sh
-	@PROFILE=$(PROFILE) python3 scripts/isdconfig.py --profile $(PROFILE) defconfig
-	@PROFILE=$(PROFILE) python3 scripts/isdconfig.py --profile $(PROFILE) validate
-	@PROFILE=$(PROFILE) bash scripts/resolve-packages.sh >/dev/null
+	@PROFILE=$(PROFILE) ISD_CONFIG="$(ISD_CONFIG)" python3 scripts/isdconfig.py --profile $(PROFILE) defconfig
+	@PROFILE=$(PROFILE) ISD_CONFIG="$(ISD_CONFIG)" python3 scripts/isdconfig.py --profile $(PROFILE) validate
+	@PROFILE=$(PROFILE) ISD_CONFIG="$(ISD_CONFIG)" bash scripts/resolve-packages.sh >/dev/null
 
 resolve-packages:
 	@chmod +x scripts/resolve-packages.sh
-	@PROFILE=$(PROFILE) scripts/resolve-packages.sh
+	@PROFILE=$(PROFILE) ISD_CONFIG="$(ISD_CONFIG)" scripts/resolve-packages.sh
 
 # Immutable resolver output. Does not fetch, compile, or pack.
 plan:
 	@chmod +x scripts/isdconfig.py scripts/isdctl scripts/resolve-packages.sh
-	@PROFILE=$(PROFILE) ARCH=$(ARCH) python3 scripts/isdconfig.py \
+	@PROFILE=$(PROFILE) ARCH=$(ARCH) ISD_CONFIG="$(ISD_CONFIG)" python3 scripts/isdconfig.py \
 		--profile $(PROFILE) plan
 
 print-artifacts:
@@ -268,7 +270,7 @@ headers: $(STAMP_UAPI)
 
 fetch:
 	@chmod +x scripts/fetch-package.sh scripts/resolve-packages.sh
-	@set -e; pkgs="$$(PROFILE=$(PROFILE) scripts/resolve-packages.sh)"; \
+	@set -e; pkgs="$$(PROFILE=$(PROFILE) ISD_CONFIG="$(ISD_CONFIG)" scripts/resolve-packages.sh)"; \
 	for p in $$pkgs; do scripts/fetch-package.sh "$$p"; done
 
 # --- packages: rebuild on toolchain changes; UAPI is order-only --------------
@@ -392,6 +394,7 @@ $(STAMP_ROOTFS): $(PKG_STAMPS) $(STAMP_SERVICES) $(STAMP_UAPI) \
 		PRODUCT_OUT="$(PRODUCT_OUT)" ROOTFS_OUT="$(ROOTFS_OUT)" \
 		IR0_GUEST_MANDOC_DIR="$(IR0_GUEST_MANDOC_DIR)" \
 		ISD_PACKAGES_MANIFEST="$(RESOLVED_PACKAGES)" \
+		ISD_CONFIG="$(ISD_CONFIG)" \
 		scripts/stage-rootfs.sh "$(ROOTFS_DIR)"
 
 rootfs-tree: $(STAMP_ROOTFS)

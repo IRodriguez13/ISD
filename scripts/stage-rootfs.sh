@@ -168,6 +168,22 @@ if ! PROFILE="${PROFILE}" ARCH="${ARCH}" \
 	echo "✗ failed to write ${DEST}/etc/isd-build.json" >&2
 	exit 1
 fi
+if ! python3 - "${DEST}/etc/isd-build.json" "${ISD_PACKAGES_MANIFEST:-}" <<'PY'
+import json
+import sys
+
+plan_path, manifest = sys.argv[1:]
+planned = json.load(open(plan_path, encoding="utf-8")).get("packages", [])
+resolved = manifest.split()
+if planned != resolved:
+    print("✗ staged package plan differs from Make resolver", file=sys.stderr)
+    print("  plan:     " + " ".join(planned), file=sys.stderr)
+    print("  resolver: " + " ".join(resolved), file=sys.stderr)
+    raise SystemExit(1)
+PY
+then
+	exit 1
+fi
 [ -f "${DEST}/etc/hostname" ] || echo ir0 > "${DEST}/etc/hostname"
 [ -f "${DEST}/etc/hosts" ] || printf '127.0.0.1\tlocalhost ir0\n::1\tlocalhost\n' > "${DEST}/etc/hosts"
 [ -f "${DEST}/etc/shells" ] || printf '/bin/sh\n/bin/ash\n' > "${DEST}/etc/shells"

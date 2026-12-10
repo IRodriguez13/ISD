@@ -11,7 +11,7 @@ ARCH     ?= x86_64
 PROFILE  ?= desktop
 
 # Per-profile variant tree (content hash invalidates stale product/ stamps).
-VARIANT_ID := $(shell PROFILE=$(PROFILE) ARCH=$(ARCH) IR0_ROOT="$(IR0_ROOT)" \
+VARIANT_ID := $(shell PROFILE=$(PROFILE) ARCH=$(ARCH) ISD_CONFIG="$(ISD_CONFIG)" IR0_ROOT="$(IR0_ROOT)" \
 	bash $(CURDIR)/scripts/compute-variant-id.sh 2>/dev/null)
 ifeq ($(strip $(VARIANT_ID)),)
 VARIANT_ID := $(PROFILE)
