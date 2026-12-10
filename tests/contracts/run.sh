@@ -243,6 +243,11 @@ grep -q 'IR0 Software Distribution' services/ir0_firstboot.c \
 	&& ! grep -q 'Welcome to IR0/Unix' services/ir0_firstboot.c services/runit_console_run.c \
 	&& ok "C ISD console identifies the software distribution" \
 	|| bad "C stale IR0/Unix welcome banner"
+grep -q 'ISD Configuration' scripts/isdconfig.py \
+	&& grep -q 'curses.raw()' scripts/isdconfig.py \
+	&& grep -q '19):  # Ctrl-S' scripts/isdconfig.py \
+	&& ok "C isdconfig title and Ctrl-S save path" \
+	|| bad "C isdconfig title or Ctrl-S save path"
 grep -q 'done <<< "$BB_APPLETS"' scripts/stage-rootfs.sh \
 	&& ! grep -q 'MANIFEST="${PROF_DIR}/applets.txt"' scripts/stage-rootfs.sh \
 	&& ok "C every profile links the complete busybox-full applet set" \

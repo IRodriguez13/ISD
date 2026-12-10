@@ -766,6 +766,11 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
     selectable = [i for i, row in enumerate(rows) if row[0] != "header"]
 
     def draw(stdscr) -> int:
+        # IXON makes the terminal driver consume Ctrl-S before curses sees
+        # it (and leaves the UI apparently frozen). Raw mode gives the
+        # configurator ownership of Ctrl-S; wrapper() restores the tty.
+        curses.raw()
+        curses.noqiflush()
         curses.curs_set(0)
         stdscr.keypad(True)
         pos = 0
@@ -780,7 +785,7 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
             if current >= top + visible:
                 top = current - visible + 1
             stdscr.erase()
-            stdscr.addnstr(0, 2, "ISD Distribution Configuration", width - 4, curses.A_BOLD)
+            stdscr.addnstr(0, 2, "ISD Configuration", width - 4, curses.A_BOLD)
             stdscr.addnstr(
                 1, 2, f"Profile: {profile}   ISA: {selected_arch}   Config: {path}", width - 4
             )
@@ -822,7 +827,7 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
                 pos = (pos + 1) % len(selectable)
             elif ch in (ord("q"), ord("Q"), 27):
                 return 1
-            elif ch in (ord("s"), ord("S")):
+            elif ch in (ord("s"), ord("S"), 19):  # Ctrl-S
                 return 0
             elif ch in (ord(" "), 10, 13):
                 kind, key, label = rows[current]
