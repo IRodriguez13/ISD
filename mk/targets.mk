@@ -29,7 +29,7 @@ ISD_HELP.resolve-packages := print the resolved package list of the profile
 ISD_HELP_TITLE.check := Check
 ISD_TARGETS.check := doctor toolchain-check uapi-audit elf-audit profiles-check \
 	rootfs-check personal-data-check package-catalog-check isd-contracts \
-	isd-verify-rootfs check-ir0-interface release-check
+	isd-verify-rootfs linux-baseline-check check-ir0-interface release-check
 ISD_HELP.doctor := check host tools, IR0 integration and the selected package plan
 ISD_HELP.toolchain-check := show the resolved cross toolchain for the ISA
 ISD_HELP.uapi-audit := audit the exported IR0 UAPI headers
@@ -40,6 +40,7 @@ ISD_HELP.personal-data-check := refuse host personal data in the staged tree
 ISD_HELP.package-catalog-check := check the package catalog against recipes
 ISD_HELP.isd-contracts := run the host-side ISD contract suite
 ISD_HELP.isd-verify-rootfs := stage, check and verify one profile tree
+ISD_HELP.linux-baseline-check := verify the Linux-compatible userspace contract
 ISD_HELP.check-ir0-interface := check IR0_ROOT against IR0_ISD_INTERFACE
 ISD_HELP.release-check := run the complete host-side release gate
 

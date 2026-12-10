@@ -65,7 +65,7 @@ ISD_PACKAGE_GOALS := $(filter-out build-packages build-services build-tests,\
 ISD_RESOLVE_GOALS := isd all build run build-packages compat-links elf-audit \
 	profiles-check rootfs-tree rootfs-manifest rootfs-tar image-minix \
 	image-ext2-root image-root image rootfs rootfs-check release-check \
-	isd-verify-rootfs $(ISD_PACKAGE_GOALS)
+	isd-verify-rootfs linux-baseline-check $(ISD_PACKAGE_GOALS)
 ISD_TOOLCHAIN_GOALS := $(ISD_RESOLVE_GOALS) headers build-services build-tests \
 	toolchain-check uapi-audit image-ext2-home
 ISD_PATH_GOALS := $(ISD_TOOLCHAIN_GOALS) update-machine run clear clean distclean \

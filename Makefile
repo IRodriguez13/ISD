@@ -105,7 +105,7 @@ endif
 	disk rootfs rootfs-tree rootfs-manifest rootfs-tar image-minix image-ext2-root image \
 	profiles-check toolchain-check elf-audit uapi-audit personal-data-check \
 	package-catalog-check \
-	rootfs-check release-check distclean help \
+	rootfs-check linux-baseline-check release-check distclean help \
 	check-ir0-interface isd-contracts isd-verify-rootfs \
 	compat-links isd-defconfig isdconfig validate-config resolve-packages \
 	plan \
@@ -173,6 +173,10 @@ isd-contracts:
 isd-verify-rootfs: rootfs-tree personal-data-check rootfs-check rootfs-manifest
 	@chmod +x scripts/verify-profile-rootfs.sh
 	@PROFILE=$(PROFILE) ARCH=$(ARCH) scripts/verify-profile-rootfs.sh "$(ROOTFS_DIR)"
+
+linux-baseline-check: rootfs-tree rootfs-check
+	@chmod +x scripts/linux-baseline-check.sh
+	@ARCH=$(ARCH) scripts/linux-baseline-check.sh "$(ROOTFS_DIR)"
 isd-defconfig:
 	@chmod +x scripts/isdconfig.py
 	@PROFILE=$(PROFILE) python3 scripts/isdconfig.py defconfig
@@ -463,7 +467,7 @@ rootfs-check: rootfs-tree personal-data-check
 		scripts/rootfs-check.sh "$(ROOTFS_DIR)"
 
 release-check: check-ir0-interface toolchain-check elf-audit uapi-audit profiles-check \
-	isd-contracts isd-verify-rootfs
+	isd-contracts isd-verify-rootfs linux-baseline-check
 	@$(MAKE) -s -C tests/host run
 	@echo "✓ release-check OK PROFILE=$(PROFILE) ARCH=$(ARCH)"
 
