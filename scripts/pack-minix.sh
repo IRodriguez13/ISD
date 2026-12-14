@@ -16,6 +16,13 @@ if [ -f "$PROF_CONF" ]; then
 	# shellcheck disable=SC1090
 	source "$PROF_CONF"
 fi
+# PROFILE=custom carries its init choice in the selected configuration, not in
+# profiles/custom/profile.conf (which is only the neutral fallback).
+CFG="${ISD_CONFIG:-${ROOT}/.isdconfig.d/${PROFILE}}"
+if [ "$PROFILE" = custom ] && [ -f "$CFG" ]; then
+	cfg_init="$(grep -E '^INIT_SYSTEM=' "$CFG" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)"
+	[ -n "$cfg_init" ] && INIT_SYSTEM="$cfg_init"
+fi
 INIT_SYSTEM="${INIT_SYSTEM:-runit}"
 
 if [ ! -f "${IR0_ROOT}/Makefile" ]; then

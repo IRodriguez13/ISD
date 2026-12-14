@@ -453,6 +453,7 @@ image-root: $(STAMP_ROOTFS) scripts/fs-image.sh scripts/stamp-run.sh \
 	if [ "$$ROOT_FS" = minix ] && [ ! -f "$$DISK" ]; then \
 		$(MAKE) -s disk ARCH="$(ARCH)" PROFILE="$(PROFILE)" IR0_ROOT="$(IR0_ROOT)"; \
 	fi; \
+	PROFILE="$(PROFILE)" ARCH="$(ARCH)" ISD_CONFIG="$(ISD_CONFIG)" \
 	scripts/stamp-run.sh "$$STAMP" -- \
 		scripts/fs-image.sh populate "$$ROOT_FS" "$(ROOTFS_DIR)" "$$DISK"
 

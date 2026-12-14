@@ -99,6 +99,13 @@ install_tree "${ROOT}/rootfs"
 rm -rf "${DEST}/home/ivan" 2>/dev/null || true
 install_tree "${PROF_DIR}/overlay"
 install_tree "${ROOT}/profiles/${PROFILE}/overlay"
+# Custom configurations select the init implementation independently of the
+# named profile.  Keep the init contract complete by inheriting the canonical
+# implementation overlay (rc.conf, fstab and service scripts) whenever the
+# selected init is OpenRC.
+if [ "$INIT_SYSTEM" = "openrc" ] && [ "$PROFILE" != "minimal-openrc" ]; then
+	install_tree "${ROOT}/profiles/minimal-openrc/overlay"
+fi
 install_tree "${ROOT}/rootfs/arch/${ARCH}"
 install_tree "${ROOT}/rootfs/local"
 
@@ -358,11 +365,16 @@ sysvinit)
 	install -m 0755 "$STAGE_BIN/runit_logger_run" "${DEST}/sbin/logger-run"
 	;;
 openrc)
+	install -m 0755 "$STAGE_BIN/sysvinit_boot" "${DEST}/etc/init.d/ir0-boot"
 	install -m 0755 "$STAGE_BIN/sysvinit_boot" "${DEST}/sbin/ir0-boot"
 	install -m 0755 "$STAGE_BIN/runit_console_run" "${DEST}/sbin/console-run"
 	install -m 0755 "$STAGE_BIN/runit_logger_run" "${DEST}/sbin/logger-run"
 	chmod +x "${DEST}/etc/init.d/"* 2>/dev/null || true
 	ln -sfr "${DEST}/etc/init.d/ir0-boot" "${DEST}/etc/runlevels/sysinit/ir0-boot"
+	for svc in console logger; do
+		[ -f "${DEST}/etc/init.d/${svc}" ] || continue
+		ln -sfr "${DEST}/etc/init.d/${svc}" "${DEST}/etc/runlevels/default/${svc}"
+	done
 	while read -r svc; do
 		[[ "$svc" =~ ^#.*$ || -z "$svc" ]] && continue
 		[ "$svc" = "ir0-boot" ] && continue

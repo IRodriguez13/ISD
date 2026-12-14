@@ -33,6 +33,22 @@ if [ "$ROOT_FS" = "auto" ]; then
 	ROOT_FS="$(resolve_root_fs)"
 fi
 
+# Image backends must consume the same profile/config selection as the
+# resolver and rootfs staging.  Do not let pack-minix fall back to runit when
+# a custom configuration selected OpenRC or SysVinit.
+prof="${PROFILE:-minimal}"
+prof_conf="${ROOT}/profiles/${prof}/profile.conf"
+init_system=""
+if [ -f "$prof_conf" ]; then
+	init_system="$(grep -E '^INIT_SYSTEM=' "$prof_conf" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)"
+fi
+cfg="${ISD_CONFIG:-${ROOT}/.isdconfig.d/${prof}}"
+if [ "$prof" = custom ] && [ -f "$cfg" ]; then
+	cfg_init="$(grep -E '^INIT_SYSTEM=' "$cfg" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)"
+	[ -n "$cfg_init" ] && init_system="$cfg_init"
+fi
+export PROFILE="$prof" ISD_CONFIG="$cfg" INIT_SYSTEM="${init_system:-runit}"
+
 backend="${ROOT}/scripts/fs-backends/${ROOT_FS}/${ACTION}.sh"
 if [ ! -f "$backend" ]; then
 	echo "✗ missing backend: $backend" >&2

@@ -24,6 +24,18 @@ if [ -f "$profile_conf" ]; then
     [ -n "$configured_libc" ] && libc="$configured_libc"
     [ -n "$configured_init" ] && init="$configured_init"
 fi
+# A custom menu selection is authoritative over the named profile, just as it
+# is for rootfs staging.  Keep this check honest about the image being tested.
+config_file="${ISD_CONFIG:-}"
+if [ -z "$config_file" ]; then
+    config_file="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)/.isdconfig.d/${PROFILE}"
+fi
+if [ "$PROFILE" = custom ] && [ -f "$config_file" ]; then
+    selected_libc=$(grep -E '^LIBC=' "$config_file" | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)
+    selected_init=$(grep -E '^INIT_SYSTEM=' "$config_file" | tail -1 | cut -d= -f2- | tr -d '[:space:]' || true)
+    [ -n "$selected_libc" ] && libc="$selected_libc"
+    [ -n "$selected_init" ] && init="$selected_init"
+fi
 
 # These paths are ordinary Linux/Unix userspace contracts.  Device, procfs,
 # and IR0-specific service details are intentionally outside this check.
