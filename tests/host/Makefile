@@ -16,7 +16,8 @@ AUTH_DEFS = -DIR0_AUTH_TEST_DIR='"$(AUTH_TEST_DIR)"' \
 	-DIR0_GROUP_FILE='"$(AUTH_TEST_DIR)/group"' \
 	-DIR0_LOCK_FILE='"$(AUTH_TEST_DIR)/.pwd.lock"'
 
-OBJS = test_runner.o test_userspace_auth_policy.o ir0_auth.o
+OBJS = test_runner.o test_userspace_auth_policy.o ir0_auth.o \
+	test_matrix_capture.o matrix_capture.o
 TARGET = userspace_tests
 
 .PHONY: all run clean
@@ -31,6 +32,13 @@ ir0_auth.o: $(ROOT)/lib/ir0_auth.c
 
 test_userspace_auth_policy.o: test_userspace_auth_policy.c
 	@$(CC) $(CFLAGS) $(AUTH_DEFS) -c -o $@ $<
+
+# The capture of the BusyBox matrix smoke, with the host's pipes and poll.
+matrix_capture.o: $(ROOT)/smoke/matrix_capture.c
+	@$(CC) $(CFLAGS) -I$(ROOT)/smoke -c -o $@ $<
+
+test_matrix_capture.o: test_matrix_capture.c
+	@$(CC) $(CFLAGS) -I$(ROOT)/smoke -c -o $@ $<
 
 test_runner.o: test_runner.c
 	@$(CC) $(CFLAGS) -c -o $@ $<
