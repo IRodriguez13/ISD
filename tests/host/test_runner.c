@@ -19,9 +19,11 @@ int _ir0_test_count = 0;
 int _ir0_test_pass = 1;
 
 extern void test_userspace_auth_policy(void);
+extern void test_matrix_capture_suite(void);
 
 static void (*const tests[])(void) = {
 	test_userspace_auth_policy,
+	test_matrix_capture_suite,
 };
 
 int main(void)
