@@ -97,6 +97,44 @@ static void try_mount_dennis_src(void)
 }
 
 /*
+ * The kernel's filesystems, as any Linux init mounts them before the first
+ * service: Linux mounts only devtmpfs itself (CONFIG_DEVTMPFS_MOUNT), and
+ * the X server finds the framebuffer through sysfs. A filesystem already
+ * there (the kernel or an initramfs mounted it) is left as it is.
+ */
+static void mount_kernel_fs(void)
+{
+	static const struct
+	{
+		const char *source;
+		const char *target;
+		const char *type;
+		const char *data;
+		const char *probe; /* present once it is mounted */
+	} fs[] = {
+		{ "proc", "/proc", "proc", NULL, "/proc/self" },
+		{ "sysfs", "/sys", "sysfs", NULL, "/sys/class" },
+		{ "devtmpfs", "/dev", "devtmpfs", "mode=0755", "/dev/null" },
+		{ "devpts", "/dev/pts", "devpts", "mode=0620,ptmxmode=0666",
+		  "/dev/pts/ptmx" },
+		{ "tmpfs", "/dev/shm", "tmpfs", "mode=1777", NULL },
+	};
+	struct stat st;
+	size_t i;
+
+	for (i = 0; i < sizeof(fs) / sizeof(fs[0]); i++)
+	{
+		if (fs[i].probe && stat(fs[i].probe, &st) == 0)
+			continue;
+		(void)mkdir(fs[i].target, 0755);
+		if (mount(fs[i].source, fs[i].target, fs[i].type, MS_NOSUID,
+			  fs[i].data) != 0)
+			fprintf(stderr, "stage1: mount %s on %s failed\n",
+				fs[i].type, fs[i].target);
+	}
+}
+
+/*
  * Keep transient Unix lock/socket names off the persistent MINIX v1 root.
  * Besides being disposable by definition, tmpfs supports modern NAME_MAX;
  * Xau lock names legitimately exceed MINIX v1's historical 14-byte limit.
@@ -113,6 +151,22 @@ static void mount_runtime_tmp(void)
 	/* The image builder provides a safe persistent fallback. */
 	(void)chmod("/tmp", 01777);
 	ir0_smoke_tag("RUNTIME_TMPFS_FALLBACK\n");
+}
+
+/*
+ * /run is a tmpfs, as on Linux (FHS 3.0): daemons keep their sockets and
+ * pid files there and expect it empty at each boot. The directories the
+ * image ships under /run are made again on the new mount.
+ */
+static void mount_runtime_run(void)
+{
+	if (mount("tmpfs", "/run", "tmpfs", 0, "mode=0755") != 0)
+	{
+		ir0_smoke_tag("RUNTIME_RUN_TMPFS_FALLBACK\n");
+		return;
+	}
+	(void)mkdir("/run/doas", 0700);
+	ir0_smoke_tag("RUNTIME_RUN_TMPFS_OK\n");
 }
 
 /*
@@ -185,9 +239,11 @@ int main(void)
 	char *const argv2[] = { "/etc/runit/2", NULL };
 	char *const argv_rec[] = { "/sbin/ir0-recovery", NULL };
 
+	mount_kernel_fs();
 	if (want_fsck())
 		run_helper("/sbin/fsck.ir0");
 	mount_runtime_tmp();
+	mount_runtime_run();
 	make_runtime_dirs();
 	ensure_machine_id();
 	mount_persistent_home();
