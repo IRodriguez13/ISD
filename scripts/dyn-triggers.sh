@@ -3,16 +3,18 @@
 #
 # Build the caches a distribution's package triggers build after install
 # (Alpine: shared-mime-info, glib, gtk-update-icon-cache, gdk-pixbuf):
-# the MIME database, compiled GSettings schemas, icon theme caches and
-# the gdk-pixbuf loader list. A rootfs without them runs, but GTK cannot
+# the MIME database, compiled GSettings schemas, icon theme caches, the
+# gdk-pixbuf loader list and the fontconfig cache. A rootfs without them runs, but GTK cannot
 # tell a PNG from its bytes and has no settings schema.
 #
 # Usage: dyn-triggers.sh <rootfs-dir> <triple> <musl-libc.so>
 #
 # The first three are architecture-independent files the host tools
-# write. The loader list comes from the target's own query tool, run with
-# the target's loader (musl's libc.so is its dynamic loader); that needs a
-# host of the same architecture.
+# write. The loader list and the font cache come from the target's own
+# tools, run with the target's loader (musl's libc.so is its dynamic
+# loader); that needs a host of the same architecture. Without the font
+# cache every client scans each font file at start-up, as a user cannot
+# write the system cache.
 set -euo pipefail
 
 USAGE="usage: dyn-triggers.sh <rootfs-dir> <triple> <musl-libc.so>"
@@ -42,14 +44,24 @@ for theme in "${DEST}"/usr/share/icons/*/; do
 	gtk-update-icon-cache -q -f -t "${theme}"
 done
 
+same_arch() {
+	[ "$(uname -m)" = "${TRIPLE%%-*}" ] && return 0
+	echo "✗ dyn-triggers: $1 needs a ${TRIPLE%%-*} host" >&2
+	exit 1
+}
+
 query="${DEST}/usr/bin/gdk-pixbuf-query-loaders"
 for dir in "${DEST}"/usr/lib/gdk-pixbuf-2.0/*/; do
 	[ -d "${dir}loaders" ] && [ -x "$query" ] || continue
-	if [ "$(uname -m)" != "${TRIPLE%%-*}" ]; then
-		echo "✗ dyn-triggers: ${dir}loaders.cache needs a ${TRIPLE%%-*} host" >&2
-		exit 1
-	fi
+	same_arch "${dir}loaders.cache"
 	# The tool records each module's path as given; the guest sees /usr.
 	"$LOADER" --library-path "${DEST}/usr/lib" "$query" "${dir}"loaders/*.so |
 		sed "s|${DEST}/|/|g" > "${dir}loaders.cache"
 done
+
+fccache="${DEST}/usr/bin/fc-cache"
+if [ -x "$fccache" ] && [ -d "${DEST}/usr/share/fonts" ]; then
+	same_arch "the fontconfig cache"
+	# --sysroot reads the guest's /etc/fonts and writes its /var/cache.
+	"$LOADER" --library-path "${DEST}/usr/lib" "$fccache" -s -f -y "${DEST}"
+fi
