@@ -5,10 +5,18 @@ set -euo pipefail
 
 TREE="${1:?usage: estimate-rootfs-ext2.sh ROOTFS_TREE}"
 DISK_MB_MIN="${DISK_MB_MIN:-32}"
-# IR0's current ext2 backend uses 4 KiB blocks and a single block group.  A
-# 128 MiB image is the largest safe default (32768 blocks/group) and leaves
-# enough room for the complete desktop rootfs.
-DISK_MB_MAX="${DISK_MB_MAX:-128}"
+# The cap guards against a runaway tree. 128 MiB holds the static desktop
+# rootfs; a profile that needs more (the dynamic Xfce one) sets EXT2_MB_MAX
+# in its profile.conf, found through the tree's /etc/ir0-profile. IR0's
+# ext2 reads and allocates across block groups, so the cap is not a kernel
+# limit.
+ROOT="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
+profile_max=""
+if [ -f "${1:-}/etc/ir0-profile" ]; then
+	conf="${ROOT}/profiles/$(cat "$1/etc/ir0-profile")/profile.conf"
+	profile_max="$(sed -n 's/^EXT2_MB_MAX=//p' "$conf" 2>/dev/null | tail -1)"
+fi
+DISK_MB_MAX="${DISK_MB_MAX:-${profile_max:-128}}"
 DISK_MB_FLOOR="${EXT2_DISK_MB_FLOOR:-32}"
 
 if [ ! -d "$TREE" ]; then
@@ -19,7 +27,7 @@ fi
 kb="$(du -sk "$TREE" | awk '{print $1}')"
 files="$(find "$TREE" -xdev \( -type f -o -type l \) 2>/dev/null | wc -l | tr -d ' ')"
 
-# Headroom for metadata + growth; stay within kernel ext2 single block-group cap.
+# Headroom for metadata and growth.
 need_mb="$(( (kb * 2 / 1024) + 24 ))"
 if [ "$need_mb" -lt "$DISK_MB_MIN" ]; then
 	need_mb="$DISK_MB_MIN"
