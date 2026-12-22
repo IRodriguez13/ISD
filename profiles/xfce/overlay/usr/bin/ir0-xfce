@@ -1,8 +1,9 @@
 #!/bin/sh
 # Start an Xfce session on IR0's framebuffer: D-Bus needs a machine id,
-# fontconfig a cache; startxfce4 runs xinit with the session bus.
+# fontconfig a cache. Xfce talks to its settings daemon over the session
+# bus, which dbus-run-session starts for the session's lifetime.
 dbus-uuidgen --ensure
 fc-cache -s > /dev/null 2>&1
 export XDG_RUNTIME_DIR="/tmp/xdg-$(id -u)"
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
-exec startxfce4 "$@"
+exec dbus-run-session startxfce4 "$@"
