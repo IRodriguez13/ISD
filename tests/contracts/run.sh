@@ -581,7 +581,7 @@ grep -q 'firstboot.done' scripts/pack-ext2-root.sh \
 	&& ok "J ext2 pack strips firstboot.done" || bad "J ext2 firstboot guard"
 grep -q 'Mount points must stay empty' scripts/pack-ext2-root.sh \
 	&& ok "J ext2 empty proc mountpoint" || bad "J ext2 proc .keep guard"
-grep -q 'DISK_MB_MAX:-128' scripts/estimate-rootfs-ext2.sh \
+grep -q 'profile_max:-128' scripts/estimate-rootfs-ext2.sh \
 	&& ok "J ext2 desktop-sized default cap" || bad "J ext2 cap too small"
 grep -q 'if ! estimate=' scripts/pack-ext2-root.sh \
 	&& ok "J ext2 estimate failure is clean" || bad "J ext2 estimate failure leaks unset variable"
