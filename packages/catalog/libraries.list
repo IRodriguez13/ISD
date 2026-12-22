@@ -1,2 +1,27 @@
 # General-purpose compression library used by package and X11 recipes.
 zlib
+at-spi2-core
+cairo
+dbus
+expat
+fontconfig
+fribidi
+gdk-pixbuf
+glib
+gperf
+gtk3
+harfbuzz
+libepoxy
+libffi
+libpng
+libxcomposite
+libxdamage
+libxinerama
+libxml2
+libxrandr
+meson
+ninja
+pango
+pcre2
+pixman
+proxy-libintl

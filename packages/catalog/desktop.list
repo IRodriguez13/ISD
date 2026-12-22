@@ -37,3 +37,5 @@ xorgproto
 xsetroot
 xterm
 xtrans
+hicolor-icon-theme
+shared-mime-info

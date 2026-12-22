@@ -25,3 +25,5 @@ __pycache__/
 /AGENTS.md
 /.cursor/
 /.isd/
+/toolchain/
+packages/*/dyn/
