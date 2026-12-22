@@ -11,3 +11,4 @@ mpc
 mpfr
 musl
 intltool
+strace

@@ -4,7 +4,7 @@ zlib expat libffi pcre2 libpng pixman
 glib
 xorgproto xtrans libxau libxdmcp xcb-proto libxcb libx11
 libxext libxrender libxfixes libxi libxrandr libxcursor libxinerama
-libxcomposite libxdamage libxtst libice libsm iceauth libxt libxmu xauth xinit
+libxcomposite libxdamage libxtst libice libsm iceauth libxt libxmu xrdb xauth xinit
 freetype fontconfig harfbuzz fribidi
 cairo pango libxml2 shared-mime-info gdk-pixbuf libepoxy
 dbus at-spi2-core hicolor-icon-theme
@@ -17,3 +17,6 @@ font-dejavu
 # Xfce 4.18 (Alpine 3.21's).
 intltool xcb-util startup-notification libwnck3 libxfce4util xfconf libxfce4ui garcon exo
 xfwm4 xfce4-panel xfdesktop thunar xfce4-settings xfce4-session
+# The rest of a stock Xfce desktop (Alpine xfce4), its notifications and terminal.
+lz4 sqlite libnotify libgudev upower vte3
+xfce4-appfinder tumbler xfce4-notifyd xfce4-power-manager thunar-volman xfce4-terminal

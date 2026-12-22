@@ -45,3 +45,8 @@ garcon
 exo
 libpciaccess
 xcb-util
+lz4
+sqlite
+libnotify
+libgudev
+vte3

@@ -25,6 +25,7 @@ tinyx
 twm
 xauth
 iceauth
+xrdb
 xbitmaps
 xcalc
 xcb-proto
@@ -53,3 +54,10 @@ xfdesktop
 thunar
 xfce4-settings
 xfce4-session
+upower
+xfce4-appfinder
+tumbler
+xfce4-notifyd
+xfce4-power-manager
+thunar-volman
+xfce4-terminal
