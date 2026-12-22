@@ -2,4 +2,4 @@
 # SPDX-License-Identifier: GPL-3.0-only
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-exec "$ROOT/scripts/build-dyn.sh" libepoxy meson '-Degl=no' '-Dglx=no' '-Dx11=true' '-Dtests=false' '-Ddocs=false'
+exec "$ROOT/scripts/build-dyn.sh" libepoxy meson '-Degl=no' '-Dglx=yes' '-Dx11=true' '-Dtests=false' '-Ddocs=false'

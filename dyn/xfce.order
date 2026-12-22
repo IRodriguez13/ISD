@@ -1,0 +1,11 @@
+# Shared libraries of the Xfce profile, in dependency order
+# (scripts/build-dyn-profile.sh xfce). See docs/xfce-plan.md.
+zlib expat libffi pcre2 libpng pixman
+glib
+xorgproto xtrans libxau libxdmcp xcb-proto libxcb libx11
+libxext libxrender libxfixes libxi libxrandr libxcursor libxinerama
+libxcomposite libxdamage libxtst libice libsm libxt
+freetype fontconfig harfbuzz fribidi
+cairo pango libxml2 shared-mime-info gdk-pixbuf libepoxy
+dbus at-spi2-core hicolor-icon-theme
+gtk3

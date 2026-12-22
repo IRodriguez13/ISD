@@ -49,6 +49,8 @@ export CPPFLAGS="-I${STAGING}/usr/include"
 export CFLAGS="-O2 -pipe"
 export CXXFLAGS="-O2 -pipe"
 export LDFLAGS="-L${STAGING}/usr/lib -Wl,-rpath-link,${STAGING}/usr/lib"
+# Answers for the autoconf run tests a cross build cannot run.
+export CONFIG_SITE="${ROOT}/dyn/musl.config.site"
 
 mkdir -p "$STAGING/usr/lib" "$STAGING/usr/include"
 # The Linux UAPI headers (<linux/*.h>, <asm/*.h>) are IR0's, as the
@@ -77,6 +79,13 @@ ar = '${AR}'
 strip = '${STRIP}'
 nm = '${NM}'
 pkg-config = 'pkg-config'
+# Code generators run on the build host: its own glib tools, not the
+# target's in the staging sysroot.
+glib-compile-resources = '/usr/bin/glib-compile-resources'
+glib-compile-schemas = '/usr/bin/glib-compile-schemas'
+glib-mkenums = '/usr/bin/glib-mkenums'
+glib-genmarshal = '/usr/bin/glib-genmarshal'
+gdbus-codegen = '/usr/bin/gdbus-codegen'
 
 [built-in options]
 c_args = ['-I${STAGING}/usr/include']
