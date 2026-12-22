@@ -39,3 +39,16 @@ xterm
 xtrans
 hicolor-icon-theme
 shared-mime-info
+xkbcomp
+xkeyboard-config
+font-util
+xorg-server
+xf86-video-fbdev
+xf86-input-evdev
+font-dejavu
+xfwm4
+xfce4-panel
+xfdesktop
+thunar
+xfce4-settings
+xfce4-session

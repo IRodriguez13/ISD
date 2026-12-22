@@ -4,3 +4,6 @@
 
 # malloc(0) returns a unique pointer, not NULL (Xorg XORG_CHECK_MALLOC_ZERO).
 xorg_cv_malloc0_returns_null=no
+
+# realloc(NULL, n) behaves as malloc(n) (startup-notification).
+lf_cv_sane_realloc=yes

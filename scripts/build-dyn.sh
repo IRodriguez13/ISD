@@ -4,7 +4,7 @@
 # build-dyn.sh — one package of a dynamic profile, built with the shared
 # musl toolchain of scripts/build-toolchain.sh (toolchain/<arch>).
 #
-#   build-dyn.sh <package> autotools|meson|zlib [configure/meson args...]
+#   build-dyn.sh <package> autotools|meson|zlib|make|fonts [args...]
 #
 # The package is configured out of tree in out/<arch>/dyn-build/<package>,
 # installed with DESTDIR into packages/<package>/dyn/<arch> (what the
@@ -109,6 +109,14 @@ EOF
 echo "  DYN     ${NAME} (${SYSTEM})"
 case "$SYSTEM" in
 autotools)
+	# Tarballs older than musl ship a config.sub that rejects *-linux-musl:
+	# refresh it and config.guess from the host's automake (as Alpine's
+	# default_prepare does). Build tooling only; the program is untouched.
+	if ! "${SRC}/config.sub" "$TRIPLE" > /dev/null 2>&1; then
+		aux="$(dirname "$(ls /usr/share/automake-*/config.sub | sort -V | tail -1)")"
+		find "$SRC" -name config.sub -exec cp "${aux}/config.sub" {} \;
+		find "$SRC" -name config.guess -exec cp "${aux}/config.guess" {} \;
+	fi
 	(cd "$BUILD" && "${SRC}/configure" --host="$TRIPLE" --build="$(gcc -dumpmachine)" \
 		--prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var \
 		--enable-shared --disable-static "$@" > configure.log 2>&1) ||
@@ -140,6 +148,21 @@ zlib)
 	make -C "$BUILD" DESTDIR="$DEST" install > "${BUILD}/install.log" 2>&1 ||
 		{ tail -30 "${BUILD}/install.log" >&2; exit 1; }
 	rm -f "${DEST}/usr/lib/libz.a"
+	;;
+make)
+	# A plain Makefile honouring CC, PREFIX and DESTDIR, built in a copy.
+	cp -a "${SRC}/." "$BUILD/"
+	make -C "$BUILD" -j"$JOBS" PREFIX=/usr "$@" > "${BUILD}/make.log" 2>&1 ||
+		{ tail -30 "${BUILD}/make.log" >&2; exit 1; }
+	make -C "$BUILD" PREFIX=/usr DESTDIR="$DEST" "$@" install > "${BUILD}/install.log" 2>&1 ||
+		{ tail -30 "${BUILD}/install.log" >&2; exit 1; }
+	find "${DEST}/usr/lib" -maxdepth 1 -name '*.a' -delete
+	;;
+fonts)
+	# Prebuilt font files: copied, nothing compiled.
+	mkdir -p "${DEST}/usr/share/fonts/${NAME}"
+	find "$SRC" \( -name '*.ttf' -o -name '*.otf' \) \
+		-exec cp {} "${DEST}/usr/share/fonts/${NAME}/" \;
 	;;
 *)
 	echo "✗ ${NAME}: unknown build system ${SYSTEM}" >&2

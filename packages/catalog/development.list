@@ -10,3 +10,4 @@ gmp
 mpc
 mpfr
 musl
+intltool

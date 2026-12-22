@@ -8,6 +8,7 @@
 # the sysroot top, no usr/). The static profiles keep scripts/toolchain.sh.
 #
 #   build-toolchain.sh binutils|musl|gcc   build up to that stage
+#   build-toolchain.sh intltool            the build host's intltool
 #   build-toolchain.sh gmp|mpfr|mpc        nothing: gcc builds them in tree
 #
 # Each stage is stamped in the prefix and runs once.
@@ -22,7 +23,7 @@ PREFIX="${ISD_DYN_TOOLCHAIN:-${ROOT}/toolchain/${ARCH}}"
 SYSROOT="${PREFIX}/${TRIPLE}"
 BUILD="${ROOT}/out/${ARCH}/toolchain-build"
 JOBS="${JOBS:-$(nproc)}"
-STAGE="${1:?usage: build-toolchain.sh binutils|musl|gcc|gmp|mpfr|mpc}"
+STAGE="${1:?usage: build-toolchain.sh binutils|musl|gcc|intltool|gmp|mpfr|mpc}"
 
 export PATH="${PREFIX}/bin:${PATH}"
 
@@ -53,6 +54,21 @@ build_binutils()
 	make -j"$JOBS" MAKEINFO=true
 	make MAKEINFO=true install
 	mark binutils
+}
+
+# intltool runs on the build host (Xfce's configure needs it): a perl
+# tool installed next to the cross compilers, in the PATH of build-dyn.sh.
+build_intltool()
+{
+	done_stage intltool && return 0
+	echo "  TOOLCHAIN intltool (build host)"
+	rm -rf "${BUILD}/intltool"
+	mkdir -p "${BUILD}/intltool"
+	cd "${BUILD}/intltool"
+	"$(src intltool)/configure" --prefix="$PREFIX"
+	make -j"$JOBS"
+	make install
+	mark intltool
 }
 
 # gmp, mpfr and mpc are built by gcc from links in its tree.
@@ -129,6 +145,7 @@ binutils) build_binutils ;;
 gcc1) build_gcc1 ;;
 musl) build_musl ;;
 gcc) build_gcc ;;
+intltool) build_intltool ;;
 gmp | mpfr | mpc) src "$STAGE" >/dev/null ;;
 *) echo "✗ unknown toolchain stage: $STAGE" >&2; exit 2 ;;
 esac

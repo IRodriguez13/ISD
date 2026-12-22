@@ -37,12 +37,13 @@ for p in $(sed 's/#.*//' "$ORDER"); do
 			source "${pkg}/dyn.conf"
 			exec "${ROOT}/scripts/build-dyn.sh" "$p" "$SYSTEM" "${ARGS[@]}"
 		)
-	elif grep -q 'build-dyn\.sh' "${pkg}/build.sh"; then
+	elif grep -q 'build-dyn\.sh\|build-toolchain\.sh' "${pkg}/build.sh"; then
 		bash "${pkg}/build.sh"
 	else
 		echo "✗ ${p}: neither dyn.conf nor a build-dyn.sh recipe" >&2
 		exit 1
 	fi
+	mkdir -p "$(dirname "$stamp")"
 	echo "$want" > "$stamp"
 done
 echo "✓ dynamic profile ${PROFILE} (${ARCH})"
