@@ -97,6 +97,7 @@ ROOTFS_INPUTS := \
 	profiles/$(PROFILE)/applets.txt \
 	$(ISD_CONFIG) \
 	$(wildcard .isdconfig.d/$(PROFILE)) \
+	$(wildcard dyn/$(PROFILE).order) scripts/stage-dyn.sh \
 	$(shell find $(ROOTFS_FIND_DIRS) -type f 2>/dev/null)
 else
 ROOTFS_FIND_DIRS :=
@@ -395,7 +396,8 @@ $(STAMP_ROOTFS): $(PKG_STAMPS) $(STAMP_SERVICES) $(STAMP_UAPI) \
 		IR0_GUEST_MANDOC_DIR="$(IR0_GUEST_MANDOC_DIR)" \
 		ISD_PACKAGES_MANIFEST="$(RESOLVED_PACKAGES)" \
 		ISD_CONFIG="$(ISD_CONFIG)" \
-		scripts/stage-rootfs.sh "$(ROOTFS_DIR)"
+		bash -c 'scripts/stage-rootfs.sh "$$1" && scripts/stage-dyn.sh "$$2" "$$1"' \
+		stage "$(ROOTFS_DIR)" "$(PROFILE)"
 
 rootfs-tree: $(STAMP_ROOTFS)
 
