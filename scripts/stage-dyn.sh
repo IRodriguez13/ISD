@@ -35,9 +35,20 @@ rm -rf "${DEST}/usr/include" "${DEST}/usr/lib/pkgconfig" "${DEST}/usr/share/pkgc
 	"${DEST}/usr/share/aclocal" "${DEST}/usr/share/gtk-doc" "${DEST}/usr/share/man" \
 	"${DEST}/usr/share/doc" "${DEST}/usr/local"
 find "${DEST}/usr/lib" -name '*.a' -delete
+# foo-config scripts describe the build, for building against foo.
+for f in "${DEST}"/usr/bin/*-config; do
+	[ -f "$f" ] && [ "$(head -c 2 "$f")" = '#!' ] && rm -f "$f"
+done
 rm -f "${DEST}"/.isd-dyn-version
-# Symbols are not needed on the guest.
+# Symbols are not needed on the guest. strip rewrites files and drops
+# setuid/setgid bits (Xorg.wrap): note them and put them back.
+special="$(find "${DEST}/usr" -type f -perm /6000 -printf '%m %p\n')"
 find "${DEST}/usr/bin" "${DEST}/usr/sbin" "${DEST}/usr/lib" "${DEST}/usr/libexec" \
 	-type f \( -perm -u+x -o -name '*.so*' \) 2>/dev/null |
 	xargs -r "${SYSROOT%/*}/bin/${ISD_ARCH_TRIPLE}-strip" --strip-unneeded 2>/dev/null || true
+while read -r mode file; do
+	[ -n "$file" ] && chmod "$mode" "$file"
+done <<< "$special"
+# Package triggers: the caches built after install.
+"${ROOT}/scripts/dyn-triggers.sh" "$DEST" "$ISD_ARCH_TRIPLE" "${SYSROOT}/lib/libc.so"
 echo "✓ dynamic layer ${PROFILE} → ${DEST}"

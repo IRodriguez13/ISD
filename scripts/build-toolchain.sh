@@ -135,7 +135,10 @@ build_gcc()
 		--disable-multilib --disable-nls --disable-libsanitizer \
 		--disable-libvtv --disable-libitm --enable-libstdcxx-time \
 		--enable-default-pie --enable-initfini-array
-	make -j"$JOBS" MAKEINFO=true
+	# libstdc++'s __FILE__ (debug mode, ryu asserts) must not carry the
+	# build host's paths into the guest.
+	local flags="-g -O2 -ffile-prefix-map=${ROOT}/="
+	make -j"$JOBS" MAKEINFO=true CFLAGS_FOR_TARGET="$flags" CXXFLAGS_FOR_TARGET="$flags"
 	make MAKEINFO=true install
 	mark gcc
 }

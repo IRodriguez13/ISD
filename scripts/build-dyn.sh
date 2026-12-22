@@ -45,9 +45,16 @@ export PKG_CONFIG="pkg-config"
 export PKG_CONFIG_SYSROOT_DIR="$STAGING"
 export PKG_CONFIG_LIBDIR="${STAGING}/usr/lib/pkgconfig:${STAGING}/usr/share/pkgconfig"
 unset PKG_CONFIG_PATH
+# The sysroot prefixes -I and -L only: variables (prefix, fontrootdir...)
+# keep the target's paths, which programs bake in for run time. A build
+# that reads files through a variable names the staging copy explicitly.
+export PKG_CONFIG_FDO_SYSROOT_RULES=1
 export CPPFLAGS="-I${STAGING}/usr/include"
-export CFLAGS="-O2 -pipe"
-export CXXFLAGS="-O2 -pipe"
+# __FILE__ (assertions, g_return_if_fail) must not carry the build host's
+# paths: sources read as <package>/..., staged headers as /usr/include/...
+PREFIX_MAP="-ffile-prefix-map=${ROOT}/= -ffile-prefix-map=${STAGING}/=/ -ffile-prefix-map=${SRC}=${NAME}"
+export CFLAGS="-O2 -pipe ${PREFIX_MAP}"
+export CXXFLAGS="-O2 -pipe ${PREFIX_MAP}"
 export LDFLAGS="-L${STAGING}/usr/lib -Wl,-rpath-link,${STAGING}/usr/lib"
 # Answers for the autoconf run tests a cross build cannot run.
 export CONFIG_SITE="${ROOT}/dyn/musl.config.site"
@@ -88,8 +95,8 @@ glib-genmarshal = '/usr/bin/glib-genmarshal'
 gdbus-codegen = '/usr/bin/gdbus-codegen'
 
 [built-in options]
-c_args = ['-I${STAGING}/usr/include']
-cpp_args = ['-I${STAGING}/usr/include']
+c_args = ['-I${STAGING}/usr/include', $(printf "'%s', " ${PREFIX_MAP} | sed 's/, $//')]
+cpp_args = ['-I${STAGING}/usr/include', $(printf "'%s', " ${PREFIX_MAP} | sed 's/, $//')]
 c_link_args = ['-L${STAGING}/usr/lib', '-Wl,-rpath-link,${STAGING}/usr/lib']
 cpp_link_args = ['-L${STAGING}/usr/lib', '-Wl,-rpath-link,${STAGING}/usr/lib']
 
@@ -170,6 +177,10 @@ fonts)
 	;;
 esac
 
+# Some installs leave files read-only (Xorg.wrap is r-sr-xr-x): the owner
+# may write what it owns, so the cleanup below and later merges can.
+chmod -R u+w "$DEST"
+python3 "${ROOT}/scripts/dyn-runpath.py" "$DEST"
 # libtool archives point at DESTDIR-less paths: the .pc files are enough.
 find "$DEST" -name '*.la' -delete
 # meson and some autotools packages put x86_64 libraries in lib64.

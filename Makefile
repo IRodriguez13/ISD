@@ -98,6 +98,8 @@ ROOTFS_INPUTS := \
 	$(ISD_CONFIG) \
 	$(wildcard .isdconfig.d/$(PROFILE)) \
 	$(wildcard dyn/$(PROFILE).order) scripts/stage-dyn.sh \
+	$(if $(wildcard dyn/$(PROFILE).order),$(wildcard \
+		packages/*/dyn/*/.isd-dyn-version toolchain/*/.stamp-gcc)) \
 	$(shell find $(ROOTFS_FIND_DIRS) -type f 2>/dev/null)
 else
 ROOTFS_FIND_DIRS :=
