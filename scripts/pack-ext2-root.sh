@@ -29,6 +29,14 @@ for d in var/lib/ir0 var/log tmp run run/doas mnt heart; do
 	mkdir -p "${TREE}/${d}"
 	touch "${TREE}/${d}/.keep"
 done
+
+# /var/run is a link to /run (FHS 3.0), the tmpfs boot mounts: what
+# packages installed under it goes under /run in the image.
+if [ -d "${TREE}/var/run" ] && [ ! -L "${TREE}/var/run" ]; then
+	cp -a "${TREE}/var/run/." "${TREE}/run/"
+	rm -rf "${TREE}/var/run"
+fi
+ln -sfn ../run "${TREE}/var/run"
 # Mount points must stay empty — no .keep under proc/sys/dev (OpenRC proc cruft test).
 for d in dev proc sys; do
 	mkdir -p "${TREE}/${d}"

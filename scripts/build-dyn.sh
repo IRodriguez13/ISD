@@ -49,7 +49,10 @@ unset PKG_CONFIG_PATH
 # keep the target's paths, which programs bake in for run time. A build
 # that reads files through a variable names the staging copy explicitly.
 export PKG_CONFIG_FDO_SYSROOT_RULES=1
-export CPPFLAGS="-I${STAGING}/usr/include"
+# A recipe may export ISD_EXTRA_CPPFLAGS (no spaces inside a flag): a
+# definition the C library lacks, never a change to the package's code.
+EXTRA_CPPFLAGS="${ISD_EXTRA_CPPFLAGS:-}"
+export CPPFLAGS="-I${STAGING}/usr/include${EXTRA_CPPFLAGS:+ ${EXTRA_CPPFLAGS}}"
 # __FILE__ (assertions, g_return_if_fail) must not carry the build host's
 # paths: sources read as <package>/..., staged headers as /usr/include/...
 PREFIX_MAP="-ffile-prefix-map=${ROOT}/= -ffile-prefix-map=${STAGING}/=/ -ffile-prefix-map=${SRC}=${NAME}"
@@ -95,8 +98,8 @@ glib-genmarshal = '/usr/bin/glib-genmarshal'
 gdbus-codegen = '/usr/bin/gdbus-codegen'
 
 [built-in options]
-c_args = ['-I${STAGING}/usr/include', $(printf "'%s', " ${PREFIX_MAP} | sed 's/, $//')]
-cpp_args = ['-I${STAGING}/usr/include', $(printf "'%s', " ${PREFIX_MAP} | sed 's/, $//')]
+c_args = ['-I${STAGING}/usr/include', $(printf "'%s', " ${PREFIX_MAP} ${EXTRA_CPPFLAGS} | sed 's/, $//')]
+cpp_args = ['-I${STAGING}/usr/include', $(printf "'%s', " ${PREFIX_MAP} ${EXTRA_CPPFLAGS} | sed 's/, $//')]
 c_link_args = ['-L${STAGING}/usr/lib', '-Wl,-rpath-link,${STAGING}/usr/lib']
 cpp_link_args = ['-L${STAGING}/usr/lib', '-Wl,-rpath-link,${STAGING}/usr/lib']
 
