@@ -12,6 +12,7 @@
 
 /* SPDX-License-Identifier: GPL-3.0-only */
 
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mount.h>
@@ -114,6 +115,58 @@ static void mount_runtime_tmp(void)
 	ir0_smoke_tag("RUNTIME_TMPFS_FALLBACK\n");
 }
 
+/*
+ * The X socket and ICE directories are made by root at boot, sticky and
+ * world-writable (Linux tmpfiles.d x11.conf): an X server or session
+ * manager run by a user may not create them itself.
+ */
+static void make_runtime_dirs(void)
+{
+	static const char *const dirs[] = { "/tmp/.X11-unix", "/tmp/.ICE-unix" };
+	size_t i;
+
+	for (i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++)
+	{
+		(void)mkdir(dirs[i], 01777);
+		(void)chmod(dirs[i], 01777);
+	}
+}
+
+/*
+ * /etc/machine-id names this installation (D-Bus, session tools). Made
+ * once from a random UUID, 32 hex digits as systemd-machine-id-setup.
+ */
+static void ensure_machine_id(void)
+{
+	char uuid[40];
+	char id[34];
+	size_t n = 0;
+	ssize_t len;
+	int fd;
+
+	if (access("/etc/machine-id", F_OK) == 0)
+		return;
+	fd = open("/proc/sys/kernel/random/uuid", O_RDONLY);
+	if (fd < 0)
+		return;
+	len = read(fd, uuid, sizeof(uuid) - 1);
+	close(fd);
+	for (ssize_t i = 0; i < len && n < 32; i++)
+	{
+		if (uuid[i] != '-' && uuid[i] != '\n')
+			id[n++] = uuid[i];
+	}
+	if (n != 32)
+		return;
+	id[n++] = '\n';
+	fd = open("/etc/machine-id", O_WRONLY | O_CREAT | O_EXCL, 0444);
+	if (fd < 0)
+		return;
+	if (write(fd, id, n) != (ssize_t)n)
+		(void)unlink("/etc/machine-id");
+	close(fd);
+}
+
 static void mount_persistent_home(void)
 {
 	if (access("/etc/ir0-home", F_OK) != 0)
@@ -135,6 +188,8 @@ int main(void)
 	if (want_fsck())
 		run_helper("/sbin/fsck.ir0");
 	mount_runtime_tmp();
+	make_runtime_dirs();
+	ensure_machine_id();
 	mount_persistent_home();
 	run_firstboot_early();
 	try_mount_dennis_src();
