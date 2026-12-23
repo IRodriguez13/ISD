@@ -7,6 +7,8 @@
 # unsupported. `blocked-by-package` recipes need recipe or dependency work on
 # AArch64 before they can be attempted; unlisted recipes are unsupported.
 busybox              buildable
+dmidecode            buildable
+fastfetch            buildable
 font-adobe-75dpi     buildable
 font-cursor-misc     buildable
 font-misc-misc       buildable
