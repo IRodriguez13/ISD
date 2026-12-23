@@ -130,3 +130,36 @@ parsing, and white directory colours were removed.  They made upstream programs
 behave differently for IR0, which violates the Linux-ABI contract.  The build
 performs a one-time source-cache migration for those known edits; new builds use
 the unmodified BusyBox 1.36.1 sources.
+
+---
+
+## fastfetch 2.67.0 — ISD/IR0 logo (distro identity, not a defect)
+
+### Classification
+
+| Item | Detail |
+|------|--------|
+| **Component** | **fastfetch**, built-in ASCII logos (`src/logo/ascii/`) |
+| **Kind** | Distro identity. **Explicit maintainer exception** to the defect-only rule: no IR0 ABI is involved and nothing is worked around. |
+| **IR0 kernel** | Untouched. fastfetch still identifies the system the Linux way: `ID=isd` / `NAME="ISD"` in `/etc/os-release`, the kernel from `uname` (`IR0`). |
+| **Patch** | `patches/fastfetch/0001-logo-add-ISD-IR0-black-hole.patch` |
+
+### What it adds
+
+- `src/logo/ascii/i/isd.txt`: the ISD/IR0 logo (the black hole with its tilted
+  accretion disk) traced from the project artwork into characters, white
+  (`$1`) with light black stars (`$2`).
+- `src/logo/ascii/i.inc`: the logo entry, names `ISD` and `IR0`. fastfetch
+  matches names without case against the os-release `ID` and `NAME`, so
+  `ID=isd` selects it with no configuration; `--logo ir0` also works.
+
+### Verification
+
+Built on the host from fastfetch 2.67.0 with the patch applied:
+`fastfetch --logo isd`, `--logo ir0` and `--list-logos` (entry `"ISD" "IR0"`).
+
+### Upstream
+
+fastfetch takes distro logos upstream; this is a submission candidate once ISD
+is public as a distribution. Retire the patch when a release carries it.
+
