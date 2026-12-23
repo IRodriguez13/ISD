@@ -95,13 +95,22 @@ build_variant()
 	esac
 }
 
+# The applets of the binary just built, from its configuration (BusyBox's
+# busybox.links), for a target the build host cannot run.
+built_applets()
+{
+	rm -f "$SRC/busybox.links"
+	make -C "$SRC" CC="$CC" -s busybox.links >/dev/null
+	sed -e 's,.*/,,' "$SRC/busybox.links" | sort -u
+}
+
 (
 	build_variant "${PKG}/ir0_full.config" "${OUT_DIR}/busybox-full"
 	rm -f "${OUT_DIR}/busybox-full.applets"
 	if ! full_list="$("${OUT_DIR}/busybox-full" --list 2>/dev/null)" || [ -z "$full_list" ]; then
-		# The build host cannot run a target of another ISA.  The required
-		# manifest is the same contract used by staging and image packing.
-		full_list="$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "${PKG}/required_applets.txt")"
+		# The build host cannot run a target of another ISA: the list comes
+		# from the configuration it was built with.
+		full_list="$(built_applets)"
 		printf '%s\n' "$full_list" > "${OUT_DIR}/busybox-full.applets"
 	fi
 	case $'\n'"${full_list}"$'\n' in
@@ -128,7 +137,7 @@ EOF
 	build_variant "${PKG}/ir0_auth.config" "${OUT_DIR}/busybox-auth"
 	auth_list="$(mktemp "${TMPDIR:-/tmp}/ir0-bb-auth.XXXXXX")"
 	if [ -f "${OUT_DIR}/busybox-full.applets" ]; then
-		printf 'login\nsu\n' > "$auth_list"
+		built_applets > "$auth_list"
 	else
 		"${OUT_DIR}/busybox-auth" --list | sort > "$auth_list"
 	fi
