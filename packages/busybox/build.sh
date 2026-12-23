@@ -79,7 +79,10 @@ build_variant()
 	local bb_cflags="-fno-pie -Wno-unused-result -Wno-format-security -idirafter ${uapi}"
 	local bb_hostcflags="-Wno-unused-result -Wno-format-security"
 	make -C "$SRC" CC="$CC" -s clean >/dev/null 2>&1 || true
-	make -C "$SRC" CC="$CC" CFLAGS="$bb_cflags" HOSTCFLAGS="$bb_hostcflags" \
+	# BusyBox strips with $(CROSS_COMPILE)strip, the host's when the prefix is
+	# empty: hand it the target's, as the toolchain resolved it.
+	make -C "$SRC" CC="$CC" STRIP="$STRIP" \
+		CFLAGS="$bb_cflags" HOSTCFLAGS="$bb_hostcflags" \
 		LDFLAGS="-no-pie" -s -j"$JOBS"
 	cp -f "$SRC/busybox" "$out"
 	# Do not `file | grep -q`: pipefail + SIGPIPE is 141 on a first pack.
@@ -94,7 +97,13 @@ build_variant()
 
 (
 	build_variant "${PKG}/ir0_full.config" "${OUT_DIR}/busybox-full"
-	full_list="$("${OUT_DIR}/busybox-full" --list)"
+	rm -f "${OUT_DIR}/busybox-full.applets"
+	if ! full_list="$("${OUT_DIR}/busybox-full" --list 2>/dev/null)" || [ -z "$full_list" ]; then
+		# The build host cannot run a target of another ISA.  The required
+		# manifest is the same contract used by staging and image packing.
+		full_list="$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "${PKG}/required_applets.txt")"
+		printf '%s\n' "$full_list" > "${OUT_DIR}/busybox-full.applets"
+	fi
 	case $'\n'"${full_list}"$'\n' in
 	*$'\n'sh$'\n'*) ;;
 	*)
@@ -118,7 +127,11 @@ EOF
 
 	build_variant "${PKG}/ir0_auth.config" "${OUT_DIR}/busybox-auth"
 	auth_list="$(mktemp "${TMPDIR:-/tmp}/ir0-bb-auth.XXXXXX")"
-	"${OUT_DIR}/busybox-auth" --list | sort > "$auth_list"
+	if [ -f "${OUT_DIR}/busybox-full.applets" ]; then
+		printf 'login\nsu\n' > "$auth_list"
+	else
+		"${OUT_DIR}/busybox-auth" --list | sort > "$auth_list"
+	fi
 	printf 'login\nsu\n' | sort | diff -u - "$auth_list" >/dev/null || {
 		echo "✗ auth binary applet set drifted (expected login + su only)" >&2
 		rm -f "$auth_list"

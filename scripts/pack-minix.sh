@@ -253,7 +253,11 @@ BUSYBOX="${TREE}/bin/busybox"
 PACK_TMP="$(mktemp -d "${TMPDIR:-/tmp}/isd-pack-minix.XXXXXX")"
 trap 'rm -rf "$PACK_TMP"' EXIT
 MANIFEST="${PACK_TMP}/busybox-full.applets"
-"$BUSYBOX" --list > "$MANIFEST"
+if [ -f "${TREE}/etc/busybox-full.applets" ]; then
+	cp "${TREE}/etc/busybox-full.applets" "$MANIFEST"
+else
+	"$BUSYBOX" --list > "$MANIFEST"
+fi
 chmod +x "${ROOT}/scripts/busybox_inject_manifest.sh"
 IR0_ROOT="$IR0_ROOT" FASE50_BUSYBOX_BIN="$BUSYBOX" \
 	"${ROOT}/scripts/busybox_inject_manifest.sh" "$DISK" "$BUSYBOX" "$MANIFEST"
