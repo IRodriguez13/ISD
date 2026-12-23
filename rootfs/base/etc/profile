@@ -3,6 +3,10 @@
 # environment exported by the console login.
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export ENV=/etc/ashrc
+# The system locale (as /etc/locale.conf on Linux distributions): C.UTF-8
+# is built into glibc and musl alike, so it needs no locale files.
+[ -r /etc/locale.conf ] && . /etc/locale.conf
+export LANG="${LANG:-C.UTF-8}"
 if [ -n "$DISPLAY" ]; then
 	export TERM="${TERM:-xterm}"
 else

@@ -1,0 +1,43 @@
+// ISD system-wide fastfetch configuration ($XDG_CONFIG_DIRS). The modules
+// are fastfetch's default list; only Kernel is shown differently: IR0's
+// identity is in uname -v ("#<build> IR0 <version> SMP <sched> <date>"),
+// while uname -s/-r stay "Linux 6.6.0-ir0" for the Linux ABI. On another
+// kernel it shows uname -sr, as fastfetch does.
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "modules": [
+    "title",
+    "separator",
+    "os",
+    "host",
+    {
+      "type": "command",
+      "key": "Kernel",
+      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3 generic $(echo \"$4 $5\" | tr A-Z a-z)\"; else uname -sr; fi"
+    },
+    "uptime",
+    "packages",
+    "shell",
+    "display",
+    "de",
+    "wm",
+    "wmtheme",
+    "theme",
+    "icons",
+    "font",
+    "cursor",
+    "terminal",
+    "terminalfont",
+    "cpu",
+    "gpu",
+    "memory",
+    "swap",
+    "disk",
+    "localip",
+    "battery",
+    "poweradapter",
+    "locale",
+    "break",
+    "colors"
+  ]
+}
