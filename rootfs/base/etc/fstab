@@ -1,0 +1,5 @@
+# /etc/fstab: static file system information (fstab(5)).
+# The kernel mounts the root and stage1 the kernel file systems.
+#
+# <file system>	<mount point>	<type>	<options>	<dump>	<pass>
+/swapfile	none		swap	sw		0	0

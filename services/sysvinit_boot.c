@@ -56,6 +56,25 @@ static void run_helper(const char *path)
 	(void)waitpid(pid, &status, 0);
 }
 
+/* Linux rc: the swap areas /etc/fstab lists (swapon -a). */
+static void swapon_all(void)
+{
+	pid_t pid;
+	int status;
+
+	pid = fork();
+	if (pid < 0)
+		return;
+	if (pid == 0)
+	{
+		char *const argv[] = { "swapon", "-a", NULL };
+
+		execvp(argv[0], argv);
+		_exit(127);
+	}
+	(void)waitpid(pid, &status, 0);
+}
+
 static void run_firstboot_early(void)
 {
 	pid_t pid;
@@ -142,6 +161,7 @@ int main(int argc, char **argv)
 	mount_runtime_tmp();
 	mount_persistent_home();
 	run_firstboot_early();
+	swapon_all();
 	try_mount_dennis_src();
 
 	emit_init_stage_tag(self);
