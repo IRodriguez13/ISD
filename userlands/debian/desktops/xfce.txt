@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Xfce on Xorg's fbdev driver, started with startx (no display manager).
+xserver-xorg-core
+xserver-xorg-video-fbdev
+xserver-xorg-input-evdev
+xinit
+x11-xserver-utils
+dbus-x11
+xfce4
+xfce4-terminal

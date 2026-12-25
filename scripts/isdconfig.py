@@ -24,7 +24,12 @@ CORE_BUSYBOX = "BUSYBOX"
 SUPPORTED_INIT_SYSTEMS = frozenset({"runit", "sysvinit", "openrc"})
 SUPPORTED_ROOT_FS = frozenset({"minix", "ext2"})
 SUPPORTED_ADMIN = frozenset({"doas", "sudo"})
-SUPPORTED_USERLAND = frozenset({"busybox"})
+# BusyBox is staged from ISD's own packages; every other userland is a
+# registry entry userlands/<name>/ with its own build.sh and desktops/.
+USERLANDS_DIR = ROOT / "userlands"
+SUPPORTED_USERLAND = frozenset(
+    {"busybox"} | {d.parent.name for d in USERLANDS_DIR.glob("*/build.sh")}
+)
 SUPPORTED_LIBC = frozenset({"musl"})
 KNOWN_LIBCS = ("musl", "glibc")
 
@@ -162,11 +167,29 @@ def profile_root_fs(profile: str) -> str:
     return root_fs
 
 
-def profile_userland(profile: str) -> str:
+def profile_userland(profile: str, path: Path | None = None) -> str:
     userland = read_profile_conf(profile).get("USERLAND_BASE", "busybox").strip() or "busybox"
+    if profile == "custom" and path is not None:
+        userland = parse_cfg(path).get("USERLAND_BASE", userland).strip() or userland
     if userland not in SUPPORTED_USERLAND:
         raise ConfigError(f"profile {profile}: unsupported USERLAND_BASE={userland}")
     return userland
+
+
+def userland_desktops(userland: str) -> tuple[str, ...]:
+    """none, then the desktops/<name>.txt lists of a registry userland."""
+    lists = sorted(f.stem for f in (USERLANDS_DIR / userland / "desktops").glob("*.txt"))
+    return ("none", *lists)
+
+
+def profile_desktop(profile: str, path: Path | None = None) -> str:
+    userland = profile_userland(profile, path)
+    desktop = read_profile_conf(profile).get("DESKTOP", "none").strip() or "none"
+    if path is not None:
+        desktop = parse_cfg(path).get("DESKTOP", desktop).strip() or desktop
+    if desktop not in userland_desktops(userland):
+        raise ConfigError(f"profile {profile}: {userland} has no DESKTOP={desktop}")
+    return desktop
 
 
 def profile_libc(profile: str, path: Path | None = None) -> str:
@@ -241,7 +264,14 @@ def write_cfg(path: Path, data: dict[str, str], profile: str = "minimal") -> Non
     ]
     if profile == "custom":
         libc = data.get("LIBC", "").strip() or profile_libc(profile, path)
-        lines.extend([f"INIT_SYSTEM={init}", f"LIBC={libc}", ""])
+        lines.extend([f"INIT_SYSTEM={init}", f"LIBC={libc}"])
+        userland = data.get("USERLAND_BASE", "").strip()
+        if userland:
+            lines.append(f"USERLAND_BASE={userland}")
+        lines.append("")
+    desktop = data.get("DESKTOP", "").strip()
+    if desktop:
+        lines.extend([f"DESKTOP={desktop}", ""])
     for key in keys:
         if key.startswith("CONFIG_PKG_"):
             short = key[len("CONFIG_PKG_") :]
@@ -494,6 +524,10 @@ def cmd_validate(path: Path, profile: str) -> int:
     if not profile_exists(profile):
         print(f"✗ unknown profile {profile}", file=sys.stderr)
         return 2
+    if profile_userland(profile, path) != "busybox":
+        desktop = profile_desktop(profile, path)
+        print(f"✓ isdconfig validate OK PROFILE={profile} DESKTOP={desktop}")
+        return 0
     data = ensure_defaults(parse_cfg(path), profile, path)
     errors: list[str] = []
 
@@ -572,14 +606,59 @@ def arch_package_status(arch: str, packages: list[str]) -> tuple[str, dict]:
     return isa, status
 
 
+def _list_file(path: Path) -> list[str]:
+    if not path.is_file():
+        return []
+    return [
+        line.strip()
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+
+
+def userland_plan(profile: str, path: Path, userland: str, arch: str | None) -> dict:
+    """The plan of a registry userland: its own package lists, no ISD builds."""
+    desktop = profile_desktop(profile, path)
+    base = USERLANDS_DIR / userland
+    packages = _list_file(base / "packages.txt")
+    if desktop != "none":
+        packages += _list_file(base / "desktops" / f"{desktop}.txt")
+    isa = arch or os.environ.get("ARCH", "x86_64")
+    return {
+        "preset": profile,
+        "arch": isa,
+        "root_fs": profile_root_fs(profile),
+        "init": read_profile_conf(profile).get("INIT_SYSTEM", "").strip(),
+        "userland": userland,
+        "desktop": desktop,
+        "libc": read_profile_conf(profile).get("LIBC", "").strip(),
+        "admin": read_profile_conf(profile).get("ADMIN_ELEVATION", "").strip(),
+        "packages": packages,
+        "unavailable": [],
+        "blocked": {},
+        "errors": [],
+        "status": "buildable",
+    }
+
+
+def cmd_userland(path: Path, profile: str) -> int:
+    """'<userland> <desktop>' of the effective configuration, for make."""
+    userland = profile_userland(profile, path)
+    desktop = profile_desktop(profile, path) if userland != "busybox" else "none"
+    print(f"{userland} {desktop}")
+    return 0
+
+
 def build_plan(profile: str, path: Path, arch: str | None = None) -> dict:
     if not profile_exists(profile):
         raise ConfigError(f"unknown profile {profile}")
+    userland = profile_userland(profile, path)
+    if userland != "busybox":
+        return userland_plan(profile, path, userland, arch)
     data = ensure_defaults(parse_cfg(path), profile, path)
     errors = validate_enabled_pkgs(data, profile)
     init = profile_init_system(profile, path)
     root_fs = profile_root_fs(profile)
-    userland = profile_userland(profile)
     libc = profile_libc(profile, path)
     admin = admin_elevation_from_data(data, profile)
     packages = resolved_packages(profile, path)
@@ -633,6 +712,7 @@ def format_plan(plan: dict) -> str:
         f"Root FS:      {plan.get('root_fs')}",
         f"Init:         {plan.get('init')}",
         f"Userland:     {plan.get('userland')}",
+        *([f"Desktop:      {plan['desktop']}"] if "desktop" in plan else []),
         f"libc:         {plan.get('libc')}",
         f"Admin:        {plan.get('admin')}",
         "",
@@ -749,20 +829,43 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
         }
     except ConfigError:
         selected_arch, arch_status = os.environ.get("ARCH", "x86_64"), {}
-    if profile == "custom":
-        rows.extend([
-            ("choice", "INIT_SYSTEM", "Init system"),
-            ("choice", "LIBC", "C library"),
-        ])
-    sections = tuple(PACKAGE_SECTION_TITLES.values())
-    for section in sections:
-        members = [short for short in EXTRAS if _package_section(short) == section]
-        if not members:
-            continue
-        rows.append(("header", section, section))
-        rows.extend(("pkg", short, _package_label(short)) for short in members)
-    rows.append(("header", "BusyBox applets", "BusyBox applets"))
-    rows.extend(("applet", short, applet) for short, applet in APPLETS.items())
+    userlands = ("busybox", *sorted(SUPPORTED_USERLAND - {"busybox"}))
+
+    def userland() -> str:
+        return data.get("USERLAND_BASE", "").strip() or profile_userland(profile, path)
+
+    def build_rows() -> None:
+        """A registry userland brings its own packages: only its desktop is chosen."""
+        rows.clear()
+        if profile == "custom":
+            rows.append(("choice", "USERLAND_BASE", "Userland"))
+        if userland() != "busybox":
+            rows.append(("choice", "DESKTOP", "Desktop"))
+            return
+        if profile == "custom":
+            rows.extend([
+                ("choice", "INIT_SYSTEM", "Init system"),
+                ("choice", "LIBC", "C library"),
+            ])
+        for section in PACKAGE_SECTION_TITLES.values():
+            members = [short for short in EXTRAS if _package_section(short) == section]
+            if not members:
+                continue
+            rows.append(("header", section, section))
+            rows.extend(("pkg", short, _package_label(short)) for short in members)
+        rows.append(("header", "BusyBox applets", "BusyBox applets"))
+        rows.extend(("applet", short, applet) for short, applet in APPLETS.items())
+
+    def choice_value(key: str) -> str:
+        if key == "USERLAND_BASE":
+            return userland()
+        if key == "DESKTOP":
+            return data.get(key, "").strip() or "none"
+        if key == "INIT_SYSTEM":
+            return data.get(key, profile_init_system(profile, path))
+        return data.get(key, "musl")
+
+    build_rows()
     selectable = [i for i, row in enumerate(rows) if row[0] != "header"]
 
     def draw(stdscr) -> int:
@@ -796,8 +899,7 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
                     text = f"--- {label} ---"
                     attr |= curses.A_BOLD
                 elif kind == "choice":
-                    value = data.get(key, profile_init_system(profile, path) if key == "INIT_SYSTEM" else "musl")
-                    text = f"    ({value}) {label}"
+                    text = f"    ({choice_value(key)}) {label}"
                 else:
                     cfgkey = f"CONFIG_{'PKG' if kind == 'pkg' else 'APPLET'}_{key}"
                     value = data.get(cfgkey, "n")
@@ -831,7 +933,16 @@ def _menuconfig(path: Path, profile: str, data: dict[str, str]) -> int:
                 return 0
             elif ch in (ord(" "), 10, 13):
                 kind, key, label = rows[current]
-                if kind == "choice" and key == "INIT_SYSTEM":
+                if kind == "choice" and key in ("USERLAND_BASE", "DESKTOP"):
+                    choices = userlands if key == "USERLAND_BASE" else userland_desktops(userland())
+                    old = choice_value(key)
+                    data[key] = choices[(choices.index(old) + 1) % len(choices)]
+                    if key == "USERLAND_BASE":
+                        data.pop("DESKTOP", None)
+                        build_rows()
+                        selectable[:] = [i for i, row in enumerate(rows) if row[0] != "header"]
+                        pos = 0
+                elif kind == "choice" and key == "INIT_SYSTEM":
                     choices = ("runit", "sysvinit", "openrc")
                     old = data.get(key, "runit")
                     data[key] = choices[(choices.index(old) + 1) % len(choices)]
@@ -1035,6 +1146,7 @@ def main(argv: list[str] | None = None) -> int:
         "--json", action="store_true", help="emit machine-readable plan"
     )
     sub.add_parser("menu", help="interactive extras menu (TTY)")
+    sub.add_parser("userland", help="print '<userland> <desktop>' for make")
 
     args = ap.parse_args(argv)
     path = cfg_path(args.config, args.profile)
@@ -1052,6 +1164,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_plan(path, args.profile, args.json)
         if args.cmd == "menu":
             return cmd_menu(path, args.profile)
+        if args.cmd == "userland":
+            return cmd_userland(path, args.profile)
     except ConfigError as exc:
         print(f"✗ {exc}", file=sys.stderr)
         return 2

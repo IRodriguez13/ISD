@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Every Debian image: init, network, apt and an administrator, and fastfetch.
+sysvinit-core
+sysv-rc
+initscripts
+ifupdown
+dhcpcd-base
+iproute2
+netbase
+ca-certificates
+debian-archive-keyring
+apt-utils
+sudo
+procps
+less
+nano
+fastfetch

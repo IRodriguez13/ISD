@@ -765,6 +765,35 @@ grep -q '^DEPENDS=.*libice.*libsm.*libxt' packages/libxpm/package.conf \
 	&& ok "K libXpm static link dependencies are ordered explicitly" \
 	|| bad "K libXpm static dependency ordering missing"
 
+# --- L registry userlands ---------------------------------------------------
+echo "-- L userlands --"
+LCFG="$TMP/l-custom.isdconfig"
+[ "$(PROFILE=debian python3 scripts/isdconfig.py --profile debian userland)" = "debian none" ] \
+	&& ok "L debian profile: userland debian, no desktop" || bad "L debian userland"
+[ "$(python3 scripts/isdconfig.py --profile minimal userland)" = "busybox none" ] \
+	&& ok "L busybox profiles keep the ISD builder" || bad "L busybox userland"
+for d in xfce mate; do
+	printf 'DESKTOP=%s\n' "$d" >"$LCFG"
+	ARCH=aarch64 python3 scripts/isdconfig.py --config "$LCFG" --profile debian plan --json \
+		| python3 -c 'import json,sys; p=json.load(sys.stdin); sys.exit(not (p["desktop"]==sys.argv[1] and "xinit" in p["packages"] and p["status"]=="buildable"))' "$d" \
+		&& ok "L debian $d plan on aarch64" || bad "L debian $d plan"
+done
+printf 'DESKTOP=kde\n' >"$LCFG"
+if python3 scripts/isdconfig.py --config "$LCFG" --profile debian validate >/dev/null 2>&1; then
+	bad "L unknown desktop accepted"
+else
+	ok "L unknown desktop rejected"
+fi
+printf 'USERLAND_BASE=debian\nDESKTOP=mate\n' >"$LCFG"
+[ "$(python3 scripts/isdconfig.py --config "$LCFG" --profile custom userland)" = "debian mate" ] \
+	&& ok "L custom selects the debian userland" || bad "L custom userland"
+for isa in packages/arch/*/arch.conf; do
+	grep -q '^ISD_ARCH_DEBIAN=' "$isa" && ok "L $(basename "$(dirname "$isa")") names its Debian arch" \
+		|| bad "L $isa lacks ISD_ARCH_DEBIAN"
+done
+bash -n userlands/debian/build.sh && ok "L debian builder parses" || bad "L debian builder syntax"
+rm -f "$LCFG"
+
 echo ""
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]

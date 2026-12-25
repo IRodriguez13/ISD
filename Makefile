@@ -38,6 +38,7 @@ ISD_BUILD_JOBS ?= auto
 
 include mk/cli.mk
 include mk/targets.mk
+include mk/userland.mk
 
 # Choose a bounded outer concurrency from the host instead of guessing a
 # workstation size.  A package build can temporarily use roughly 512--768 MiB
@@ -108,6 +109,7 @@ endif
 
 .PHONY: all fetch headers build build-packages build-services build-tests \
 	disk rootfs rootfs-tree rootfs-manifest rootfs-tar image-minix image-ext2-root image \
+	image-root-busybox image-userland \
 	profiles-check toolchain-check elf-audit uapi-audit personal-data-check \
 	package-catalog-check \
 	rootfs-check linux-baseline-check release-check distclean help \
@@ -445,7 +447,19 @@ $(STAMP_IMAGE_EXT2): $(STAMP_ROOTFS) scripts/pack-ext2-root.sh \
 		scripts/fs-image.sh populate ext2 "$(ROOTFS_DIR)" "$(DISK_EXT2)"
 
 # Profile-selected root image (ROOT_FS=minix|ext2 in profile.conf or make ROOT_FS=…).
-image-root: $(STAMP_ROOTFS) scripts/fs-image.sh scripts/stamp-run.sh \
+# The profile's userland makes the root image: BusyBox from ISD's packages
+# below, any other from its registry entry (mk/userland.mk).
+image-root:
+	@set -- $$(PROFILE=$(PROFILE) ISD_CONFIG="$(ISD_CONFIG)" python3 scripts/isdconfig.py \
+		--profile $(PROFILE) userland) && test -n "$$1"; \
+	if [ -x "userlands/$$1/build.sh" ]; then \
+		$(MAKE) -s image-userland ARCH="$(ARCH)" PROFILE="$(PROFILE)" \
+			ISD_USERLAND="$$1" ISD_DESKTOP="$$2"; \
+	else \
+		$(MAKE) -s image-root-busybox ARCH="$(ARCH)" PROFILE="$(PROFILE)" IR0_ROOT="$(IR0_ROOT)"; \
+	fi
+
+image-root-busybox: $(STAMP_ROOTFS) scripts/fs-image.sh scripts/stamp-run.sh \
 		scripts/root_fs_contract.json
 	@chmod +x scripts/fs-image.sh scripts/fs-backends/*/*.sh 2>/dev/null || true
 	@ROOT_FS="$${ROOT_FS:-$$(grep -E '^ROOT_FS=' profiles/$(PROFILE)/profile.conf 2>/dev/null | tail -1 | cut -d= -f2 || echo minix)}"; \

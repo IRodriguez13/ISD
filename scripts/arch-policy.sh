@@ -7,6 +7,7 @@
 # directory, never a branch here.
 #
 #   packages/arch/<isa>/arch.conf   ISD_ARCH_TRIPLE, ISD_ARCH_GLIBC_TRIPLE,
+#                                   ISD_ARCH_DEBIAN,
 #                                   ISD_ARCH_ELF_MACHINE
 #   packages/arch/<isa>/aliases     other names accepted for <isa>
 #   packages/arch/<isa>/support     "<package> <status>" rows, `*` = default
