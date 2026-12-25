@@ -2,7 +2,7 @@
 # Xfce on Xorg's fbdev driver, started with startx (no display manager).
 xserver-xorg-core
 xserver-xorg-video-fbdev
-xserver-xorg-input-evdev
+xserver-xorg-input-libinput
 xinit
 x11-xserver-utils
 dbus-x11
