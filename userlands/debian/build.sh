@@ -61,6 +61,9 @@ rm -rf "$stage"
 hooks=(
 	--customize-hook="tar-in '$overlay' /"
 	--customize-hook='echo isd-debian > "$1/etc/hostname"'
+	# As debian-installer: the host's name resolves (127.0.1.1), or sudo
+	# and others wait on DNS for it.
+	--customize-hook='printf "127.0.1.1\tisd-debian\n" >> "$1/etc/hosts"'
 	# The build host's resolver is not the image's: dhcpcd writes its own.
 	--customize-hook='rm -f "$1/etc/resolv.conf"'
 	--customize-hook="chroot \"\$1\" sh -c 'useradd -m -s /bin/bash -G sudo $DEBIAN_USER && echo $DEBIAN_USER:$DEBIAN_PASSWORD | chpasswd && passwd -l root'"
