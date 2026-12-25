@@ -66,6 +66,11 @@ hooks=(
 	--customize-hook='printf "127.0.1.1\tisd-debian\n" >> "$1/etc/hosts"'
 	# The build host's resolver is not the image's: dhcpcd writes its own.
 	--customize-hook='rm -f "$1/etc/resolv.conf"'
+	# As Debian's installer does with no swap partition: a swap file
+	# (written, not sparse) that checkroot's swapon -a turns on. The
+	# host's mkswap: in the chroot, /proc/swaps is the host's.
+	--customize-hook="dd if=/dev/zero of=\"\$1/swapfile\" bs=1M count=$DEBIAN_SWAP_MB status=none && chmod 600 \"\$1/swapfile\" && /sbin/mkswap -q \"\$1/swapfile\""
+	--customize-hook='printf "/swapfile\tnone\tswap\tsw\t0\t0\n" >> "$1/etc/fstab"'
 	--customize-hook="chroot \"\$1\" sh -c 'useradd -m -s /bin/bash -G sudo $DEBIAN_USER && echo $DEBIAN_USER:$DEBIAN_PASSWORD | chpasswd && passwd -l root'"
 )
 # A desktop starts with startx from the administrator's ~/.xinitrc.
@@ -94,5 +99,8 @@ unshare --map-auto --map-root-user sh -euc '
 	tar -C "$tree" -xpf "$tar" --exclude="./dev/*"
 	truncate -s "${mb}M" "$out"
 	mkfs.ext2 -q -F -b 4096 -L IR0ROOT -O ^dir_index -d "$tree" "$out"
-	rm -rf "$tree"' sh "$work" "$tar" "$OUT" "$size_mb"
+	# mkfs -d leaves the zero blocks of /swapfile as holes, and swapon
+	# refuses a file with holes: give it every block.
+	debugfs -w -R "fallocate /swapfile 0 $(($5 * 256 - 1))" "$out" >/dev/null 2>&1
+	rm -rf "$tree"' sh "$work" "$tar" "$OUT" "$size_mb" "$DEBIAN_SWAP_MB"
 echo "✓ Debian $DEBIAN_SUITE $ISD_ARCH_DEBIAN ($DESKTOP): $OUT"
