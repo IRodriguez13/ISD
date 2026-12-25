@@ -46,15 +46,31 @@ work="$(dirname "$OUT")/debian-$ISA.work"
 mkdir -p "$work"
 tar="$work/root.tar"
 
+# The overlay and ISD's fastfetch configuration, as one archive of root's
+# files: the hooks run in mmdebstrap's user namespace, which may not read
+# this tree, and the image must not keep the builder's owner or modes.
+overlay="$work/overlay.tar"
+stage="$work/overlay"
+rm -rf "$stage"
+mkdir -p "$stage/etc/xdg"
+cp -R "$HERE/overlay/." "$stage/"
+cp -R "$ROOT/rootfs/base/etc/xdg/fastfetch" "$stage/etc/xdg/"
+tar -C "$stage" --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX -cf "$overlay" .
+rm -rf "$stage"
+
 hooks=(
-	--customize-hook="tar -C '$HERE/overlay' -c . | tar -C \"\$1\" -x --no-same-owner"
-	--customize-hook="tar -C '$ROOT/rootfs/base/etc/xdg' -c fastfetch | tar -C \"\$1/etc/xdg\" -x --no-same-owner"
+	--customize-hook="tar-in '$overlay' /"
 	--customize-hook='echo isd-debian > "$1/etc/hostname"'
+	# The build host's resolver is not the image's: dhcpcd writes its own.
+	--customize-hook='rm -f "$1/etc/resolv.conf"'
 	--customize-hook="chroot \"\$1\" sh -c 'useradd -m -s /bin/bash -G sudo $DEBIAN_USER && echo $DEBIAN_USER:$DEBIAN_PASSWORD | chpasswd && passwd -l root'"
 )
 # A desktop starts with startx from the administrator's ~/.xinitrc.
 if [ -f "$HERE/desktops/$DESKTOP.session" ]; then
-	hooks+=(--customize-hook="install -m 0644 '$HERE/desktops/$DESKTOP.session' \"\$1/home/$DEBIAN_USER/.xinitrc\" && chroot \"\$1\" chown $DEBIAN_USER: /home/$DEBIAN_USER/.xinitrc")
+	hooks+=(
+		--customize-hook="upload '$HERE/desktops/$DESKTOP.session' /home/$DEBIAN_USER/.xinitrc"
+		--customize-hook="chroot \"\$1\" chown $DEBIAN_USER: /home/$DEBIAN_USER/.xinitrc"
+	)
 fi
 
 # A foreign ISA runs its maintainer scripts through qemu-user (binfmt_misc).
@@ -66,12 +82,13 @@ fi
 	--include="$packages" "${hooks[@]}" \
 	"$DEBIAN_SUITE" "$tar" "$DEBIAN_MIRROR"
 
-# Unpack as root of a user namespace, so the image keeps root's files.
+# Unpack as root of a user namespace, so the image keeps root's files;
+# device nodes cannot be made there, and the kernel provides /dev anyway.
 rm -f "$OUT"
 unshare --map-auto --map-root-user sh -euc '
 	tree="$1/tree"; tar="$2"; out="$3"; mb="$4"
 	rm -rf "$tree"; mkdir "$tree"
-	tar -C "$tree" -xpf "$tar"
+	tar -C "$tree" -xpf "$tar" --exclude="./dev/*"
 	truncate -s "${mb}M" "$out"
 	mkfs.ext2 -q -F -b 4096 -L IR0ROOT -O ^dir_index -d "$tree" "$out"
 	rm -rf "$tree"' sh "$work" "$tar" "$OUT" "$size_mb"
