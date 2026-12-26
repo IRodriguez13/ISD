@@ -134,7 +134,9 @@ build: image-root
 # Boot the last selected profile through the sibling IR0 tree.  The manifest
 # and selection file provide the arguments; users do not need Make variables.
 # A desktop opens a window, with the memory and CPUs it wants.
-run: image-root
+# An image of Debian that is there boots as it is, whatever changed in ISD: it
+# holds its user's files, and only `make build` replaces it.
+run:
 	@test -x "$(IR0_ROOT)/scripts/run_qemu.sh" || { echo "✗ IR0 run helper missing: $(IR0_ROOT)" >&2; exit 1; }
 	@set -- $$(PROFILE=$(PROFILE) ISD_CONFIG="$(ISD_CONFIG)" python3 scripts/isdconfig.py \
 		--profile $(PROFILE) userland) && test -n "$$1"; \
@@ -143,6 +145,9 @@ run: image-root
 		mode=gui; export IR0_MEM="$${IR0_MEM:-4G}" QEMU_SMP="$${QEMU_SMP:-4}"; \
 	fi; \
 	[ "$$1" = busybox ] || export DISK="$${DISK:-$(IMAGE_DIR)/$${2:-none}.ext2.img}"; \
+	if [ "$$1" = busybox ] || [ ! -f "$$DISK" ]; then \
+		$(MAKE) -s image-root ARCH="$(ARCH)" PROFILE="$(PROFILE)" || exit 1; \
+	fi; \
 	IR0_ISD_ROOT="$(CURDIR)" ARCH="$(ARCH)" PROFILE="$(PROFILE)" \
 		"$(IR0_ROOT)/scripts/run_qemu.sh" "$$mode"
 

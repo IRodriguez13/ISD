@@ -35,6 +35,12 @@ fi
 out_arch="${ROOT}/out/${ARCH}"
 root_disk="${out_arch}/images/${PROFILE}/disk.img"
 root_disk_ext2="${out_arch}/images/${PROFILE}/disk.ext2.img"
+# A registry userland has one image per desktop (mk/userland.mk).
+read -r userland desktop < <(python3 "${ROOT}/scripts/isdconfig.py" \
+	--profile "$PROFILE" userland 2>/dev/null) || true
+if [ -x "${ROOT}/userlands/${userland:-busybox}/build.sh" ]; then
+	root_disk_ext2="${out_arch}/images/${PROFILE}/${desktop:-none}.ext2.img"
+fi
 home_disk="${out_arch}/images/${PROFILE}/home.ext2.img"
 rootfs="${out_arch}/rootfs/${PROFILE}"
 rootfs_stamp="${out_arch}/stamps/rootfs/${PROFILE}"
