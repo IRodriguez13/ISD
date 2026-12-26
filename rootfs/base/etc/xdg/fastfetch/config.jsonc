@@ -1,0 +1,60 @@
+// ISD system-wide fastfetch configuration ($XDG_CONFIG_DIRS). IR0's
+// identity is in uname -v ("#<build> IR0 <version> SMP <sched> <date>"),
+// while uname -s/-r stay "Linux 6.6.0-ir0" for the Linux ABI, so Kernel,
+// SMP and Scheduling strategy read it there. On another kernel Kernel
+// shows uname -sr, as fastfetch does, and the IR0-only lines say so.
+{
+  "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+  "display": {
+    "key": { "width": 22 }
+  },
+  "modules": [
+    "title",
+    "separator",
+    {
+      "type": "os",
+      "key": "OS",
+      "format": "{name} {version-id} - IR0 Software Distribution {arch}"
+    },
+    {
+      "type": "command",
+      "key": "Kernel",
+      "text": "set -- $(uname -v); if [ \"$2\" = IR0 ]; then echo \"$2 $3 generic\"; else uname -sr; fi"
+    },
+    {
+      "type": "command",
+      "key": "SMP",
+      "text": "n=$(nproc); c=CPUs; { [ -e /sys/hypervisor/type ] || grep -qw hypervisor /proc/cpuinfo; } 2>/dev/null && c=vCPUs; case \" $(uname -v) \" in *' SMP '*) [ \"$n\" -gt 1 ] && echo \"Enabled ($n $c)\" || echo \"Enabled (1 ${c%s})\";; *) echo Disabled;; esac"
+    },
+    {
+      "type": "command",
+      "key": "Scheduling strategy",
+      "text": "set -- $(uname -v); if [ \"$2\" != IR0 ]; then echo unknown; elif [ \"$4\" = SMP ]; then echo \"$5\" | tr a-z A-Z; else echo \"$4\" | tr a-z A-Z; fi"
+    },
+    "cpu",
+    "memory",
+    "swap",
+    "host",
+    "uptime",
+    "packages",
+    "shell",
+    "display",
+    "de",
+    "wm",
+    "wmtheme",
+    "theme",
+    "icons",
+    "font",
+    "cursor",
+    "terminal",
+    "terminalfont",
+    "gpu",
+    "disk",
+    "localip",
+    "battery",
+    "poweradapter",
+    "locale",
+    "break",
+    "colors"
+  ]
+}

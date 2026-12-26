@@ -79,10 +79,9 @@ build_variant()
 	local bb_cflags="-fno-pie -Wno-unused-result -Wno-format-security -idirafter ${uapi}"
 	local bb_hostcflags="-Wno-unused-result -Wno-format-security"
 	make -C "$SRC" CC="$CC" -s clean >/dev/null 2>&1 || true
-	# BusyBox invokes `strip` through its CROSS_COMPILE prefix; without this,
-	# a cross build links AArch64 correctly and then accidentally runs the host
-	# x86 strip utility on the target ELF.
-	make -C "$SRC" CC="$CC" CROSS_COMPILE="${TARGET_TRIPLE}-" \
+	# BusyBox strips with $(CROSS_COMPILE)strip, the host's when the prefix is
+	# empty: hand it the target's, as the toolchain resolved it.
+	make -C "$SRC" CC="$CC" STRIP="$STRIP" \
 		CFLAGS="$bb_cflags" HOSTCFLAGS="$bb_hostcflags" \
 		LDFLAGS="-no-pie" -s -j"$JOBS"
 	cp -f "$SRC/busybox" "$out"
@@ -96,16 +95,23 @@ build_variant()
 	esac
 }
 
+# The applets of the binary just built, from its configuration (BusyBox's
+# busybox.links), for a target the build host cannot run.
+built_applets()
+{
+	rm -f "$SRC/busybox.links"
+	make -C "$SRC" CC="$CC" -s busybox.links >/dev/null
+	sed -e 's,.*/,,' "$SRC/busybox.links" | sort -u
+}
+
 (
 	build_variant "${PKG}/ir0_full.config" "${OUT_DIR}/busybox-full"
-	target_machine="$($CC -dumpmachine 2>/dev/null || true)"
-	if [ "$(uname -m)" = "x86_64" ] && [[ "$target_machine" != x86_64-* && "$target_machine" != x86_64 ]]; then
-		# Cross-built BusyBox cannot run on the build host.  The required
-		# manifest is the same contract used by staging and image packing.
-		full_list="$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "${PKG}/required_applets.txt")"
+	rm -f "${OUT_DIR}/busybox-full.applets"
+	if ! full_list="$("${OUT_DIR}/busybox-full" --list 2>/dev/null)" || [ -z "$full_list" ]; then
+		# The build host cannot run a target of another ISA: the list comes
+		# from the configuration it was built with.
+		full_list="$(built_applets)"
 		printf '%s\n' "$full_list" > "${OUT_DIR}/busybox-full.applets"
-	else
-		full_list="$("${OUT_DIR}/busybox-full" --list)"
 	fi
 	case $'\n'"${full_list}"$'\n' in
 	*$'\n'sh$'\n'*) ;;
@@ -131,7 +137,7 @@ EOF
 	build_variant "${PKG}/ir0_auth.config" "${OUT_DIR}/busybox-auth"
 	auth_list="$(mktemp "${TMPDIR:-/tmp}/ir0-bb-auth.XXXXXX")"
 	if [ -f "${OUT_DIR}/busybox-full.applets" ]; then
-		printf 'login\nsu\n' > "$auth_list"
+		built_applets > "$auth_list"
 	else
 		"${OUT_DIR}/busybox-auth" --list | sort > "$auth_list"
 	fi

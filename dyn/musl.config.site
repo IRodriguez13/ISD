@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Answers for autoconf tests that cannot run while cross compiling to
+# musl (CONFIG_SITE of scripts/build-dyn.sh). Each is musl's behaviour.
+
+# malloc(0) returns a unique pointer, not NULL (Xorg XORG_CHECK_MALLOC_ZERO).
+xorg_cv_malloc0_returns_null=no
+
+# realloc(NULL, n) behaves as malloc(n) (startup-notification).
+lf_cv_sane_realloc=yes

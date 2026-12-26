@@ -439,6 +439,17 @@ if [ "$ADMIN_PKG" = "sudo" ] && [ -f "${STAGE_BIN}/sudo" ] && manifest_has sudo;
 		install -m 0440 "${ROOT}/rootfs/etc/sudoers" "${DEST}/etc/sudoers"
 	chmod 0440 "${DEST}/etc/sudoers"
 fi
+# A package whose package.conf names INSTALL_DIR installs its OUTPUTS there
+# from stage-bin: new static tools add that line, not a case here.
+for pkg in ${ISD_PACKAGES_MANIFEST:-}; do
+	conf="${ROOT}/packages/${pkg}/package.conf"
+	[ -f "$conf" ] || continue
+	dir="$(sed -n 's/^INSTALL_DIR=//p' "$conf")"
+	[ -n "$dir" ] || continue
+	for out in $(sed -n 's/^OUTPUTS=//p' "$conf"); do
+		install -D -m 0755 "${STAGE_BIN}/${out}" "${DEST}${dir}/${out}"
+	done
+done
 if [ -f "${STAGE_BIN}/nano" ] && { manifest_has nano || [ "${INSTALL_NANO:-0}" = "1" ]; }; then
 	install -m 0755 "${STAGE_BIN}/nano" "${DEST}/usr/bin/nano"
 fi

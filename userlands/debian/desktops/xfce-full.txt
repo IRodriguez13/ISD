@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Debian's Xfce desktop as its installer sets it up ("Xfce" in tasksel):
+# LightDM, the panel applets, the theme and wallpaper, Firefox ESR and the
+# rest task-xfce-desktop recommends.
+task-xfce-desktop

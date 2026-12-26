@@ -1,0 +1,6 @@
+#!/bin/sh
+# The system message bus, which Linux distributions start at boot: desktop
+# services (thumbnailers, disk and power managers) talk over it. The daemon
+# binds /run/dbus/system_bus_socket as root, then runs as messagebus.
+mkdir -p /run/dbus
+exec dbus-daemon --system --nofork --nopidfile

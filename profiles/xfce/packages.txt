@@ -1,0 +1,8 @@
+# Static base; the Xfce session is the dynamic layer of dyn/xfce.order.
+busybox
+runit
+sudo
+nano
+ncurses
+iv
+strace

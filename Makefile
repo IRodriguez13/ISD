@@ -38,6 +38,7 @@ ISD_BUILD_JOBS ?= auto
 
 include mk/cli.mk
 include mk/targets.mk
+include mk/userland.mk
 
 # Choose a bounded outer concurrency from the host instead of guessing a
 # workstation size.  A package build can temporarily use roughly 512--768 MiB
@@ -97,6 +98,9 @@ ROOTFS_INPUTS := \
 	profiles/$(PROFILE)/applets.txt \
 	$(ISD_CONFIG) \
 	$(wildcard .isdconfig.d/$(PROFILE)) \
+	$(wildcard dyn/$(PROFILE).order) scripts/stage-dyn.sh \
+	$(if $(wildcard dyn/$(PROFILE).order),$(wildcard \
+		packages/*/dyn/*/.isd-dyn-version toolchain/*/.stamp-gcc)) \
 	$(shell find $(ROOTFS_FIND_DIRS) -type f 2>/dev/null)
 else
 ROOTFS_FIND_DIRS :=
@@ -105,6 +109,7 @@ endif
 
 .PHONY: all fetch headers build build-packages build-services build-tests \
 	disk rootfs rootfs-tree rootfs-manifest rootfs-tar image-minix image-ext2-root image \
+	image-root-busybox image-userland \
 	profiles-check toolchain-check elf-audit uapi-audit personal-data-check \
 	package-catalog-check \
 	rootfs-check linux-baseline-check release-check distclean help \
@@ -128,10 +133,18 @@ build: image-root
 
 # Boot the last selected profile through the sibling IR0 tree.  The manifest
 # and selection file provide the arguments; users do not need Make variables.
+# A desktop opens a window, with the memory and CPUs it wants.
 run: image-root
 	@test -x "$(IR0_ROOT)/scripts/run_qemu.sh" || { echo "✗ IR0 run helper missing: $(IR0_ROOT)" >&2; exit 1; }
-	@IR0_ISD_ROOT="$(CURDIR)" ARCH="$(ARCH)" PROFILE="$(PROFILE)" \
-		"$(IR0_ROOT)/scripts/run_qemu.sh" console
+	@set -- $$(PROFILE=$(PROFILE) ISD_CONFIG="$(ISD_CONFIG)" python3 scripts/isdconfig.py \
+		--profile $(PROFILE) userland) && test -n "$$1"; \
+	mode=console; \
+	if [ "$${2:-none}" != none ]; then \
+		mode=gui; export IR0_MEM="$${IR0_MEM:-4G}" QEMU_SMP="$${QEMU_SMP:-4}"; \
+	fi; \
+	[ "$$1" = busybox ] || export DISK="$${DISK:-$(IMAGE_DIR)/$${2:-none}.ext2.img}"; \
+	IR0_ISD_ROOT="$(CURDIR)" ARCH="$(ARCH)" PROFILE="$(PROFILE)" \
+		"$(IR0_ROOT)/scripts/run_qemu.sh" "$$mode"
 
 doctor:
 	@chmod +x scripts/doctor.sh
@@ -395,7 +408,8 @@ $(STAMP_ROOTFS): $(PKG_STAMPS) $(STAMP_SERVICES) $(STAMP_UAPI) \
 		IR0_GUEST_MANDOC_DIR="$(IR0_GUEST_MANDOC_DIR)" \
 		ISD_PACKAGES_MANIFEST="$(RESOLVED_PACKAGES)" \
 		ISD_CONFIG="$(ISD_CONFIG)" \
-		scripts/stage-rootfs.sh "$(ROOTFS_DIR)"
+		bash -c 'scripts/stage-rootfs.sh "$$1" && scripts/stage-dyn.sh "$$2" "$$1"' \
+		stage "$(ROOTFS_DIR)" "$(PROFILE)"
 
 rootfs-tree: $(STAMP_ROOTFS)
 
@@ -441,7 +455,19 @@ $(STAMP_IMAGE_EXT2): $(STAMP_ROOTFS) scripts/pack-ext2-root.sh \
 		scripts/fs-image.sh populate ext2 "$(ROOTFS_DIR)" "$(DISK_EXT2)"
 
 # Profile-selected root image (ROOT_FS=minix|ext2 in profile.conf or make ROOT_FS=…).
-image-root: $(STAMP_ROOTFS) scripts/fs-image.sh scripts/stamp-run.sh \
+# The profile's userland makes the root image: BusyBox from ISD's packages
+# below, any other from its registry entry (mk/userland.mk).
+image-root:
+	@set -- $$(PROFILE=$(PROFILE) ISD_CONFIG="$(ISD_CONFIG)" python3 scripts/isdconfig.py \
+		--profile $(PROFILE) userland) && test -n "$$1"; \
+	if [ -x "userlands/$$1/build.sh" ]; then \
+		$(MAKE) -s image-userland ARCH="$(ARCH)" PROFILE="$(PROFILE)" \
+			ISD_USERLAND="$$1" ISD_DESKTOP="$$2"; \
+	else \
+		$(MAKE) -s image-root-busybox ARCH="$(ARCH)" PROFILE="$(PROFILE)" IR0_ROOT="$(IR0_ROOT)"; \
+	fi
+
+image-root-busybox: $(STAMP_ROOTFS) scripts/fs-image.sh scripts/stamp-run.sh \
 		scripts/root_fs_contract.json
 	@chmod +x scripts/fs-image.sh scripts/fs-backends/*/*.sh 2>/dev/null || true
 	@ROOT_FS="$${ROOT_FS:-$$(grep -E '^ROOT_FS=' profiles/$(PROFILE)/profile.conf 2>/dev/null | tail -1 | cut -d= -f2 || echo minix)}"; \

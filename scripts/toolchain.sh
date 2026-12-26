@@ -89,6 +89,16 @@ _tool()
 		echo "${TARGET_TRIPLE}-${name}"
 		return
 	fi
+	# The binutils that go with CC: aarch64-linux-gnu-gcc → aarch64-linux-gnu-strip.
+	case "$CC" in
+	*-gcc | *-cc)
+		from_cc="${CC%-*}-${name}"
+		if command -v "$from_cc" >/dev/null 2>&1; then
+			echo "$from_cc"
+			return
+		fi
+		;;
+	esac
 	from_cc="$(dirname "$CC")/${TARGET_TRIPLE}-${name}"
 	if [ -x "$from_cc" ]; then
 		echo "$from_cc"

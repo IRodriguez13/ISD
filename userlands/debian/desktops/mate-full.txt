@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Debian's MATE desktop as its installer sets it up (tasksel): the task and
+# what it recommends.
+task-mate-desktop

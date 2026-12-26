@@ -62,6 +62,7 @@ ISD_PUBLIC_TARGETS := $(foreach g,$(ISD_HELP_GROUPS),$(ISD_TARGETS.$(g)))
 # all: GNU convention for isd.  targets: machine-readable classification.
 ISD_INTERNAL_TARGETS := all FORCE packages build-packages build-services build-tests \
 	compat-links disk targets isd-defconfig print-artifacts-mk image-root \
+	image-root-busybox image-userland \
 	rootfs rootfs-tree rootfs-manifest rootfs-tar image-minix image-ext2-root
 
 # old:new pairs.  Each old name stays an alias that names its replacement.

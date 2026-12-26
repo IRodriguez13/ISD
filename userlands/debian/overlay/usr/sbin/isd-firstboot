@@ -1,0 +1,57 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# The first account of an ISD Debian image. The image ships none, and root is
+# locked: init runs this on the console before the first runlevel, and it asks
+# as Debian's installer does. Once an account has a password it does nothing.
+#
+#   isd-firstboot           ask on the terminal
+#   isd-firstboot <name>    only make <name>, without a password (image build)
+set -u
+
+# debian-installer (user-setup) puts the first account in these.
+GROUPS_WANTED="sudo audio video cdrom floppy dip plugdev netdev bluetooth scanner lpadmin render input"
+
+make_account()
+{
+	groups=
+	for g in $GROUPS_WANTED; do
+		getent group "$g" >/dev/null && groups="${groups:+$groups,}$g"
+	done
+	useradd -m -s /bin/bash -G "$groups" -- "$1"
+}
+
+# Does a person's account (UID 1000 to 59999) have a password?
+have_account()
+{
+	awk -F: '
+		FNR == NR { if ($3 >= 1000 && $3 < 60000) person[$1] = 1; next }
+		($1 in person) && $2 != "" && $2 !~ /^[!*]/ { found = 1 }
+		END { exit !found }' /etc/passwd /etc/shadow
+}
+
+if [ $# -gt 0 ]; then
+	make_account "$1"
+	exit
+fi
+
+have_account && exit 0
+
+printf '\nISD: create your account. It administers this system through sudo.\n\n'
+while :; do
+	printf 'User name: '
+	# No terminal to answer: boot on, and ask again next time.
+	read -r name || exit 1
+	[ -n "$name" ] || continue
+	# An account left without a password by an interrupted first boot.
+	uid="$(id -u -- "$name" 2>/dev/null)" || uid=
+	if [ -n "$uid" ]; then
+		[ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] && break
+		echo "$name is a system account."
+		continue
+	fi
+	make_account "$name" && break
+done
+until passwd -- "$name"; do
+	[ -t 0 ] || exit 1
+done
+printf '\nWelcome, %s.\n\n' "$name"

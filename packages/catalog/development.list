@@ -4,3 +4,11 @@ nano
 ncurses
 pack-extract
 tinycc
+binutils
+gcc
+gmp
+mpc
+mpfr
+musl
+intltool
+strace

@@ -21,6 +21,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/sysinfo.h>
+#include <sys/wait.h>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include "ir0_auth.h"
@@ -35,6 +39,11 @@
 #define DONE_FILE_VAR_LEGACY_SHORT "/var/lib/ir0/fb.done"
 #define DONE_FILE_ETC_LEGACY_LONG "/etc/ir0-firstboot-done"
 #define RECOVERY_FLAG "/etc/recovery"
+/* The swap file /etc/fstab names: as large as RAM, up to SWAPFILE_MAX. */
+#define SWAPFILE "/swapfile"
+#define SWAPFILE_MIN (64ULL << 20)
+#define SWAPFILE_MAX (1ULL << 30)
+#define SWAPFILE_CHUNK (1U << 20)
 #define SEED_ENV "FIRSTBOOT_SEED"
 #define SEED_FILE_ETC "/etc/firstboot.seed"
 #define SEED_FILE_ETC_LEGACY "/etc/fb.seed"
@@ -72,6 +81,64 @@ static int write_file(const char *path, const char *data, mode_t mode)
 	(void)close(fd);
 	(void)chmod(path, mode);
 	return 0;
+}
+
+/*
+ * The swap file, made once on the first boot that finds none: real zeroed blocks (swapon(2) refuses a file with
+ * holes), mode 0600, then mkswap(8). It takes no more than a quarter of
+ * the free space; without room the system runs without swap.
+ */
+static void make_swapfile(void)
+{
+	static char zero[SWAPFILE_CHUNK];
+	char *const argv[] = { "mkswap", SWAPFILE, NULL };
+	unsigned long long size;
+	unsigned long long done;
+	struct statvfs fs;
+	struct sysinfo si;
+	struct stat st;
+	int status;
+	pid_t pid;
+	int fd;
+
+	if (stat(SWAPFILE, &st) == 0 || sysinfo(&si) != 0 || statvfs("/", &fs) != 0)
+		return;
+	size = (unsigned long long)si.totalram * si.mem_unit;
+	if (size > SWAPFILE_MAX)
+		size = SWAPFILE_MAX;
+	if (size > (unsigned long long)fs.f_bavail * fs.f_frsize / 4)
+		size = (unsigned long long)fs.f_bavail * fs.f_frsize / 4;
+	size &= ~(unsigned long long)(SWAPFILE_CHUNK - 1);
+	if (size < SWAPFILE_MIN)
+		return;
+	fd = open(SWAPFILE, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+	if (fd < 0)
+		return;
+	for (done = 0; done < size; done += SWAPFILE_CHUNK)
+	{
+		if (write(fd, zero, SWAPFILE_CHUNK) != (ssize_t)SWAPFILE_CHUNK)
+			break;
+	}
+	if (done < size || fsync(fd) != 0)
+	{
+		close(fd);
+		unlink(SWAPFILE);
+		return;
+	}
+	close(fd);
+	pid = fork();
+	if (pid == 0)
+	{
+		execvp(argv[0], argv);
+		_exit(127);
+	}
+	if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status) ||
+	    WEXITSTATUS(status) != 0)
+	{
+		unlink(SWAPFILE);
+		return;
+	}
+	ir0_smoke_tag("FIRSTBOOT_SWAPFILE_OK\n");
 }
 
 static int mark_done(void)
@@ -467,6 +534,8 @@ int main(int argc, char **argv)
 			wizard = 1;
 	}
 
+	/* Systems set up before the swap file came get it too. */
+	make_swapfile();
 	if (already_done())
 	{
 		ir0_smoke_tag("FIRSTBOOT_SKIP\n");

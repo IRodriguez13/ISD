@@ -1,0 +1,40 @@
+diff -ruN a/src/logo/ascii/i/isd.txt b/src/logo/ascii/i/isd.txt
+--- a/src/logo/ascii/i/isd.txt	1969-12-31 21:00:00.000000000 -0300
++++ b/src/logo/ascii/i/isd.txt	2026-12-23 15:38:20.026900895 -0300
+@@ -0,0 +1,13 @@
++                                                    $2*
++    $1=+==+*+-.         .:*#%%%##*=:.           $2.
++   $1.%=*@@@@@@@%#+:..-*@@@%*+=+***%%*-
++       $1=%%@@@@@@@@@@@@#-          =%@#.
++         $1:=#%@@@@@@@@+             :#@*           $2.
++            $1:+*%@@@@@#-             =@@=
++               $1.:*@@@@@@%+:         -@@#.
++                  $1=@%**#@@@@%*-.    #@@@%-
++                  $1:#%*...-+#%@@@@@#%@@@@@@@#+:
++                   $1.-+#+:.. ..+%@@@@@@@@@@@@@@@#=.
++                      $1:=++++*####*==*##%@@@@@@@@@%=-
++  $2.                           .       $1...-=+*%@@%#+-
++      $2*                       .
+diff -ruN a/src/logo/ascii/i.inc b/src/logo/ascii/i.inc
+--- a/src/logo/ascii/i.inc	2026-12-23 12:36:14.359536899 -0300
++++ b/src/logo/ascii/i.inc	2026-12-23 15:38:20.065877997 -0300
+@@ -66,6 +66,19 @@
+         .colorTitle = FF_COLOR_FG_MAGENTA,
+     },
+     #endif
++    #ifdef FASTFETCH_DATATEXT_LOGO_ISD
++    // ISD, the IR0 Software Distribution
++    {
++        .names = { "ISD", "IR0" },
++        .lines = FASTFETCH_DATATEXT_LOGO_ISD,
++        .colors = {
++            FF_COLOR_FG_WHITE,
++            FF_COLOR_FG_LIGHT_BLACK,
++        },
++        .colorKeys = FF_COLOR_FG_WHITE,
++        .colorTitle = FF_COLOR_FG_WHITE,
++    },
++    #endif
+     #ifdef FASTFETCH_DATATEXT_LOGO_ITC
+     // Itc
+     {
