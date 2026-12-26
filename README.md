@@ -85,6 +85,9 @@ python3 -m studio.cli create xfce-full -o xfce.img
 python3 -m studio.cli create none -f qcow2 -k ~/my/kernel-x64.iso
 ```
 
+The window speaks English and Spanish: it starts in the language of the system,
+and the menu at its top right changes it at once and remembers it.
+
 You choose an edition (Debian with Xfce, MATE, LXQt or LXDE, or without a
 desktop) and get one disk file with GRUB, the IR0 kernel and the whole system.
 It starts by itself, with no ISO beside it: give it to the machine as a virtio

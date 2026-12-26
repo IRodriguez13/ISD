@@ -9,22 +9,25 @@ import ast
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 from pathlib import Path
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+CONFIG = tempfile.TemporaryDirectory()      # the choice of language, not the user's own
+os.environ["XDG_CONFIG_HOME"] = CONFIG.name
 sys.path[:0] = [str(Path(__file__).resolve().parents[2]), str(Path(__file__).resolve().parent)]
 
 try:
     from PyQt6.QtCore import QPoint, Qt
     from PyQt6.QtTest import QTest
-    from PyQt6.QtWidgets import QApplication, QMessageBox
+    from PyQt6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton, QRadioButton
 except ImportError:
     try:
         from PyQt5.QtCore import QPoint, Qt
         from PyQt5.QtTest import QTest
-        from PyQt5.QtWidgets import QApplication, QMessageBox
+        from PyQt5.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton, QRadioButton
     except ImportError:
         print("SKIP: no PyQt")
         sys.exit(0)
@@ -57,9 +60,9 @@ class Studio(Case):
 
         self.patch(engine.Engine, "_base", fake_base)
         self.patch(Path, "home", lambda: self.out)
-        self.patch(gui.QMessageBox, "question", self.question)
+        self.patch(gui.Window, "confirm_close", self.confirm)
         self.patch(gui.QMessageBox, "information", lambda *a: self.asked.append(a[-1]))
-        self.answer = QMessageBox.StandardButton.No
+        self.answer = False
         self.window = gui.Window()
         self.window.show()
         self.addCleanup(self.close)
@@ -69,16 +72,16 @@ class Studio(Case):
         setattr(where, name, value)
         self.addCleanup(lambda: setattr(where, name, old) if old is not None else delattr(where, name))
 
-    def question(self, *args):
-        self.asked.append(args[1])
+    def confirm(self) -> bool:
+        self.asked.append("close?")
         return self.answer
 
     def close(self) -> None:
-        self.answer = QMessageBox.StandardButton.Yes
+        self.answer = True
         self.window.close()
 
     def until(self, done, what: str) -> None:
-        for _ in range(1000):
+        for _ in range(6000):      # a minute: the disk may be busy
             app.processEvents()
             if done():
                 return
@@ -160,7 +163,7 @@ class Studio(Case):
         self.until(lambda: "building" in w.log.toPlainText(), "started")
         self.assertFalse(w.close())
         self.assertTrue(w.isVisible() and w.work is not None)
-        self.answer = QMessageBox.StandardButton.Yes
+        self.answer = True
         self.assertTrue(w.close())
         self.assertEqual(len(self.asked), 2)
         self.assertEqual(list(self.out.iterdir()), [])
@@ -199,7 +202,7 @@ class Studio(Case):
         self.use_kernel(self.good)
         full = engine.shutil.disk_usage(self.out)._replace(free=0)
         self.patch(engine.shutil, "disk_usage", lambda path: full)
-        self.assertIn(gui.tr("{0} has no room for the image: it needs {1} GB free").split("{")[0].split()[0],
+        self.assertIn(gui.tr("{0} has no room for the image: it needs {1} GB free").format(self.out, 1),
                       self.make())
         self.assertEqual(list(self.out.iterdir()), [])
 
@@ -223,13 +226,49 @@ class Studio(Case):
                 framed = card.grab().toImage().pixelColor(1, card.height() // 2) == color
                 self.assertEqual(framed, card.edition.name == name)
 
+    def shown(self) -> list[str]:
+        w = self.window
+        texts = [x.text() for kind in (QLabel, QPushButton, QRadioButton) for x in w.findChildren(kind)]
+        return [t for t in texts + [w.format.itemText(i) for i in range(w.format.count())] if t]
+
+    def test_language(self) -> None:
+        w = self.window
+        self.addCleanup(lambda: setattr(gui, "language", "en"))
+        self.use_kernel(self.good)
+        self.hold.clear()
+        self.click(w.make)
+        self.until(lambda: "building" in w.log.toPlainText(), "started")
+        english = self.shown()
+        self.assertIn("Choose your system", english)
+        w.language.setFocus()
+        QTest.keyClick(w.language, Qt.Key.Key_Down)      # as a user picks it, in the middle of a build
+        self.assertEqual(w.language.currentText(), "Español")
+        spanish = self.shown()
+        self.assertEqual(w.step.text(), gui.SPANISH[gui.STEPS["desktop"]] + "…")
+        self.assertIn("Elegí tu sistema", spanish)
+        # Nothing that has a translation stays in English.
+        same = {t for t, s in gui.SPANISH.items() if t == s}
+        self.assertEqual({t for t in spanish if t in gui.SPANISH} - same, set())
+        self.assertEqual(gui.first_language(), "es")
+        QTest.keyClick(w.language, Qt.Key.Key_Up)
+        self.assertEqual(self.shown(), english)
+        self.assertEqual(gui.first_language(), "en")
+        self.click(w.cancel)
+        self.until(lambda: w.work is None, "cancelled")
+        QTest.keyClick(w.language, Qt.Key.Key_Down)
+        self.assertEqual(w.step.text(), "Cancelado.")
+
     def test_every_text_is_translated(self) -> None:
         said = set(gui.STEPS.values()) | {text for _, text in gui.FORMATS}
         said |= {c.edition.summary for c in self.window.cards.buttons()}
         for name, calls in (("gui", {"tr"}), ("engine", {"EngineError"}), ("kernel", {"KernelError"})):
+            calls = calls | ({"say", "label", "button", "status"} if name == "gui" else set())
             for node in ast.walk(ast.parse((ROOT / "studio" / f"{name}.py").read_text())):
-                if isinstance(node, ast.Call) and getattr(node.func, "id", "") in calls:
-                    said |= self.texts(node.args[0])
+                if isinstance(node, ast.Call) and (
+                        getattr(node.func, "id", "") or getattr(node.func, "attr", "")) in calls:
+                    for arg in node.args[:2]:
+                        said |= self.texts(arg)
+        said -= {"", "{0}"}
         self.assertGreater(len(said), 50)
         self.assertEqual({t for t in said if t not in gui.SPANISH}, set())
         for text, spanish in gui.SPANISH.items():
@@ -237,7 +276,7 @@ class Studio(Case):
 
     def texts(self, node: ast.AST) -> set[str]:
         if isinstance(node, ast.Constant):
-            return {node.value}
+            return {node.value} if isinstance(node.value, str) else set()
         if isinstance(node, ast.IfExp):
             return self.texts(node.body) | self.texts(node.orelse)
         if isinstance(node, ast.BinOp):

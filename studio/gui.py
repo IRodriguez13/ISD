@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 try:
-    from PyQt6.QtCore import QLocale, QSize, Qt, QThread, QUrl, pyqtSignal
+    from PyQt6.QtCore import QLocale, QSettings, QSize, Qt, QThread, QUrl, pyqtSignal
     from PyQt6.QtGui import QDesktopServices, QPainter, QPen, QPixmap
     from PyQt6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFileDialog, QFormLayout,
                                  QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
@@ -20,7 +21,7 @@ try:
                                  QScrollArea, QVBoxLayout, QWidget)
 except ImportError:
     try:
-        from PyQt5.QtCore import QLocale, QSize, Qt, QThread, QUrl, pyqtSignal
+        from PyQt5.QtCore import QLocale, QSettings, QSize, Qt, QThread, QUrl, pyqtSignal
         from PyQt5.QtGui import QDesktopServices, QPainter, QPen, QPixmap
         from PyQt5.QtWidgets import (QApplication, QButtonGroup, QComboBox, QFileDialog, QFormLayout,
                                      QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
@@ -63,6 +64,7 @@ SPANISH = {
     "Coming later": "Próximamente",
     "No picture yet": "Todavía sin foto",
     "System": "Sistema",
+    "Language": "Idioma",
     "Architecture": "Arquitectura",
     "Kernel": "Kernel",
     "Format": "Formato",
@@ -89,12 +91,13 @@ SPANISH = {
     "Show in folder": "Ver en la carpeta",
     "Ready: {0}": "Lista: {0}",
     "Cancelled.": "Cancelado.",
-    "It failed: {0}": "Falló: {0}",
     "Choose a kernel first.": "Primero elegí un kernel.",
     "Choose where to save the image.": "Elegí dónde guardar la imagen.",
     "Stop making the image?": "¿Dejar de crear la imagen?",
     "It is not finished: closing the window throws away what is done.":
         "No está terminada: si cerrás la ventana se pierde lo hecho.",
+    "Stop and close": "Dejar y cerrar",
+    "Go on": "Seguir",
     "{0} exists already. Choose another name.": "{0} ya existe. Elegí otro nombre.",
     "{0} is a folder: give the image a name": "{0} es una carpeta: poné un nombre para la imagen",
     "the folder {0} does not exist": "la carpeta {0} no existe",
@@ -138,12 +141,24 @@ SPANISH = {
     "No desktop: a console, for servers and tests.": "Sin escritorio: una consola, para servidores y pruebas.",
     "Modern, all of one piece.": "Moderno e integrado.",
 }
-IN_SPANISH = QLocale().name().startswith("es")
+# English is what the code says; the others are looked up by it.
+LANGUAGES = {"en": ("English", {}), "es": ("Español", SPANISH)}
+language = "en"
 
 
 def tr(text: str, *args: object) -> str:
-    text = SPANISH.get(text, text) if IN_SPANISH else text
+    text = LANGUAGES[language][1].get(text, text)
     return text.format(*args) if args else text
+
+
+def preferences() -> QSettings:
+    return QSettings("ISD", "Studio")
+
+
+def first_language() -> str:
+    """What the user chose last time, else the system's if it is there."""
+    chosen = preferences().value("language") or QLocale().name().split("_")[0]
+    return chosen if chosen in LANGUAGES else "en"
 
 
 def larger(label: QLabel, points: int) -> QLabel:
@@ -157,7 +172,7 @@ class Work(QThread):
     """The engine in a thread of its own; its events come out as signals."""
 
     reported = pyqtSignal(dict)     # not "event": that is a method of QObject
-    failed = pyqtSignal(str)        # why, in the user's language
+    failed = pyqtSignal(str, tuple)     # why: a text for tr() and its values
     cancelled = pyqtSignal()
 
     def __init__(self, parent: QWidget, *args: object) -> None:
@@ -171,9 +186,9 @@ class Work(QThread):
         except engine.Cancelled:
             self.cancelled.emit()
         except engine.EngineError as e:
-            self.failed.emit(tr(e.text, *e.values))
+            self.failed.emit(e.text, e.values)
         except Exception as e:  # noqa: BLE001 - whatever it is, the window says it
-            self.failed.emit(str(e))
+            self.failed.emit("{0}", (str(e),))
 
 
 class Card(QPushButton):
@@ -185,28 +200,34 @@ class Card(QPushButton):
         self.setCheckable(True)
         self.setEnabled(edition.available)
         self.setAccessibleName(edition.title)
-        self.setAccessibleDescription(tr(edition.summary))
 
-        picture = QLabel()
-        picture.setFixedSize(PICTURE_W, PICTURE_H)
-        picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.picture = QLabel()
+        self.picture.setFixedSize(PICTURE_W, PICTURE_H)
+        self.picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
         if edition.picture:
-            picture.setPixmap(QPixmap(str(edition.picture)).scaled(
+            self.picture.setPixmap(QPixmap(str(edition.picture)).scaled(
                 PICTURE_W, PICTURE_H, Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation))
-        else:
-            picture.setText(tr("No picture yet") if edition.available else "")
-        summary = QLabel(tr(edition.summary))
-        summary.setWordWrap(True)
+        self.summary = QLabel()
+        self.summary.setWordWrap(True)
+        self.offered = QLabel()
         layout = QVBoxLayout(self)
-        layout.addWidget(picture)
-        layout.addWidget(larger(QLabel(edition.title), 4))
-        layout.addWidget(summary)
-        layout.addWidget(QLabel(tr("Available" if edition.available else "Coming later")))
-        for i in range(layout.count()):
+        for widget in (self.picture, larger(QLabel(edition.title), 4), self.summary, self.offered):
             # A click anywhere is a click on the card.
-            layout.itemAt(i).widget().setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setFixedSize(layout.sizeHint().expandedTo(self.minimumSize()))
+            widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            layout.addWidget(widget)
+
+    def speak(self) -> None:
+        summary = tr(self.edition.summary)
+        self.setAccessibleDescription(summary)
+        self.summary.setText(summary)
+        self.offered.setText(tr("Available" if self.edition.available else "Coming later"))
+        if not self.edition.picture:
+            self.picture.setText(tr("No picture yet") if self.edition.available else "")
+        layout = self.layout()
+        self.setFixedSize(PICTURE_W + layout.contentsMargins().left() + layout.contentsMargins().right(),
+                          layout.heightForWidth(PICTURE_W + layout.contentsMargins().left()
+                                                + layout.contentsMargins().right()))
 
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt's name
         super().paintEvent(event)
@@ -223,12 +244,25 @@ class Window(QWidget):
         self.work: Work | None = None
         self.made: Path | None = None
         self.named = False      # the user chose the file's name
+        self.spoken: list[Callable[[], None]] = []      # what puts each text in its place
+        self.more = ""
+        self.said: tuple = ("",)                        # the status, as status() got it
 
-        about = QLabel(tr("You get one disk image, ready to start, with everything the picture shows. "
-                          "Its first start asks you for a user name and a password."))
+        about = self.label("You get one disk image, ready to start, with everything the picture shows. "
+                           "Its first start asks you for a user name and a password.")
         about.setWordWrap(True)
+        self.language = QComboBox()
+        for code, (name, _) in LANGUAGES.items():
+            self.language.addItem(name, code)
+        self.language.setCurrentIndex(self.language.findData(language))
+        self.language.currentIndexChanged.connect(self.language_changed)
+        self.say(self.language.setAccessibleName, "Language")
+        self.say(self.language.setToolTip, "Language")
+        title = QHBoxLayout()
+        title.addWidget(larger(self.label("Choose your system"), 8), 1)
+        title.addWidget(self.language)
         layout = QVBoxLayout(self)
-        layout.addWidget(larger(QLabel(tr("Choose your system")), 8))
+        layout.addLayout(title)
         layout.addWidget(about)
         layout.addWidget(self._catalog(), 1)
         layout.addWidget(self._settings())
@@ -244,6 +278,34 @@ class Window(QWidget):
         self.cards.buttons()[0].setChecked(True)
         self.refresh()
 
+    def say(self, put: Callable[[str], object], text: str) -> None:
+        """put(@text) in the user's language, now and whenever it changes."""
+        self.spoken.append(lambda: put(tr(text)))
+        self.spoken[-1]()
+
+    def label(self, text: str) -> QLabel:
+        label = QLabel()
+        self.say(label.setText, text)
+        return label
+
+    def button(self, text: str) -> QPushButton:
+        button = QPushButton()
+        self.say(button.setText, text)
+        return button
+
+    def status(self, text: str, *args: object, more: str = "") -> None:
+        self.said = (text, *args)
+        self.more = more
+        self.step.setText(tr(text, *args) + more)
+
+    def language_changed(self) -> None:
+        global language
+        language = self.language.currentData()
+        preferences().setValue("language", language)
+        for put in self.spoken:
+            put()
+        self.status(*self.said, more=self.more)
+
     def _catalog(self) -> QWidget:
         self.cards = QButtonGroup(self)
         self.grid = QGridLayout()
@@ -251,8 +313,11 @@ class Window(QWidget):
         self.columns = 0
         inner = QWidget()
         for edition in catalog.editions():
-            self.cards.addButton(Card(edition, inner))
-        self.cards.buttonToggled.connect(lambda *_: self.refresh())
+            card = Card(edition, inner)
+            self.cards.addButton(card)
+            self.spoken.append(card.speak)
+            card.speak()
+        self.cards.buttonToggled.connect(self.choice_changed)
         inner.setLayout(self.grid)
         self.area = area = QScrollArea()
         area.setWidget(inner)
@@ -267,7 +332,7 @@ class Window(QWidget):
             return
         self.columns = columns
         for i, card in enumerate(self.cards.buttons()):
-            self.grid.addWidget(card, i // columns, i % columns)
+            self.grid.addWidget(card, i // columns, i % columns, Qt.AlignmentFlag.AlignTop)
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt's name
         super().resizeEvent(event)
@@ -279,21 +344,23 @@ class Window(QWidget):
         self.arrange(max(1, room // card))
 
     def _settings(self) -> QWidget:
-        self.stable = QRadioButton(tr("Stable") + ": " + tr(
-            "tested with these images; the first one is not out yet"))
+        self.stable, self.development, self.custom = QRadioButton(), QRadioButton(), QRadioButton()
+        for radio, name, what in (
+                (self.stable, "Stable", "tested with these images; the first one is not out yet"),
+                (self.development, "Development", "the newest IR0; built here if it is not yet"),
+                (self.custom, "Custom", "a kernel of yours: its ISO or its .bin")):
+            self.spoken.append(lambda r=radio, n=name, w=what: r.setText(f"{tr(n)}: {tr(w)}"))
+            self.spoken[-1]()
         self.stable.setEnabled(False)
-        self.development = QRadioButton(tr("Development") + ": " + tr(
-            "the newest IR0; built here if it is not yet"))
         self.development.setChecked(True)
-        self.custom = QRadioButton(tr("Custom") + ": " + tr("a kernel of yours: its ISO or its .bin"))
         self.kernel_path = QLineEdit()
-        self.kernel_path.setAccessibleName(tr("Kernel"))
-        self.kernel_browse = QPushButton(tr("Browse…"))
+        self.say(self.kernel_path.setAccessibleName, "Kernel")
+        self.kernel_browse = self.button("Browse…")
         self.kernel_browse.clicked.connect(self.browse_kernel)
-        self.warning = QLabel(tr("Only the stable kernels are tested with these images. Yours may not "
-                                 "start this system, or not all of it may work."))
+        self.warning = self.label("Only the stable kernels are tested with these images. Yours may not "
+                                  "start this system, or not all of it may work.")
         self.warning.setWordWrap(True)
-        self.custom.toggled.connect(lambda *_: self.refresh())
+        self.custom.toggled.connect(self.choice_changed)
         kernels = QVBoxLayout()
         for button in (self.stable, self.development, self.custom):
             kernels.addWidget(button)
@@ -304,12 +371,14 @@ class Window(QWidget):
         kernels.addWidget(self.warning)
 
         self.format = QComboBox()
-        for name, text in FORMATS:
-            self.format.addItem(tr(text), name)
+        for i, (name, text) in enumerate(FORMATS):
+            self.format.addItem("", name)
+            self.say(lambda said, i=i: self.format.setItemText(i, said), text)
         self.format.currentIndexChanged.connect(self.format_changed)
         self.output = QLineEdit()
+        self.say(self.output.setAccessibleName, "Save as")
         self.output.textEdited.connect(self.name_edited)
-        self.output_browse = QPushButton(tr("Browse…"))
+        self.output_browse = self.button("Browse…")
         self.output_browse.clicked.connect(self.browse_output)
         out = QHBoxLayout()
         out.addWidget(self.output, 1)
@@ -318,11 +387,11 @@ class Window(QWidget):
         self.settings = QFrame()
         form = QFormLayout(self.settings)
         self.system = QLabel()
-        form.addRow(tr("System"), self.system)
-        form.addRow(tr("Architecture"), QLabel(engine.ARCH.replace("_", "-")))
-        form.addRow(tr("Kernel"), kernels)
-        form.addRow(tr("Format"), self.format)
-        form.addRow(tr("Save as"), out)
+        form.addRow(self.label("System"), self.system)
+        form.addRow(self.label("Architecture"), QLabel(engine.ARCH.replace("_", "-")))
+        form.addRow(self.label("Kernel"), kernels)
+        form.addRow(self.label("Format"), self.format)
+        form.addRow(self.label("Save as"), out)
         return self.settings
 
     def _job(self) -> QHBoxLayout:
@@ -331,14 +400,13 @@ class Window(QWidget):
         self.step.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
-        self.show_folder = QPushButton(tr("Show in folder"))
-        self.show_folder.clicked.connect(lambda: QDesktopServices.openUrl(
-            QUrl.fromLocalFile(str(self.made.parent))))
-        self.details = QPushButton(tr("Details"))
+        self.show_folder = self.button("Show in folder")
+        self.show_folder.clicked.connect(self.open_folder)
+        self.details = self.button("Details")
         self.details.setCheckable(True)
-        self.cancel = QPushButton(tr("Cancel"))
+        self.cancel = self.button("Cancel")
         self.cancel.clicked.connect(self.stop)
-        self.make = QPushButton(tr("Make the image"))
+        self.make = self.button("Make the image")
         self.make.setDefault(True)
         self.make.clicked.connect(self.start)
         row = QHBoxLayout()
@@ -350,6 +418,13 @@ class Window(QWidget):
 
     def edition(self) -> catalog.Edition:
         return self.cards.checkedButton().edition
+
+    # Slots are methods: Qt drops them with the window, and would still call a lambda.
+    def choice_changed(self, *_: object) -> None:
+        self.refresh()
+
+    def open_folder(self) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.made.parent)))
 
     def refresh(self) -> None:
         busy, custom = self.work is not None, self.custom.isChecked()
@@ -403,7 +478,7 @@ class Window(QWidget):
         if self.custom.isChecked():
             choice = os.path.expanduser(self.kernel_path.text().strip())
             if not choice:
-                self.step.setText(tr("Choose a kernel first."))
+                self.status("Choose a kernel first.")
                 self.kernel_path.setFocus()
                 return
         fmt = self.format.currentData()
@@ -416,7 +491,7 @@ class Window(QWidget):
             return
         name = self.output.text().strip()
         if not name:
-            self.step.setText(tr("Choose where to save the image."))
+            self.status("Choose where to save the image.")
             self.output.setFocus()
             return
         out = Path(os.path.expanduser(name)).absolute()
@@ -425,17 +500,17 @@ class Window(QWidget):
         try:
             engine.check_output(out)
         except engine.EngineError as e:
-            self.step.setText(tr(e.text, *e.values))
+            self.status(e.text, *e.values)
             self.output.setFocus()
             return
         self.made = None
         self.log.clear()
-        self.step.clear()
+        self.status("")
         self.bar.setRange(0, 0)
         self.work = Work(self, self.edition(), out, choice, fmt)
         self.work.reported.connect(self.on_event)
         self.work.failed.connect(self.on_failed)
-        self.work.cancelled.connect(lambda: self.step.setText(tr("Cancelled.")))
+        self.work.cancelled.connect(self.on_cancelled)
         self.work.finished.connect(self.on_finished)
         self.work.start()
         self.refresh()
@@ -450,17 +525,20 @@ class Window(QWidget):
         if kind == "log":
             self.log.appendPlainText(event["text"])
         elif kind == "step":
-            self.step.setText(tr(STEPS[event["step"]]) + "…")
+            self.status(STEPS[event["step"]], more="…")
             self.bar.setRange(0, 0)
         elif kind == "progress":
             self.bar.setRange(0, 1000)
             self.bar.setValue(int(event["done"] * 1000))
         elif kind == "done":
             self.made = Path(event["image"])
-            self.step.setText(tr("Ready: {0}", self.made))
+            self.status("Ready: {0}", self.made)
 
-    def on_failed(self, why: str) -> None:
-        self.step.setText(tr("It failed: {0}", why))
+    def on_cancelled(self) -> None:
+        self.status("Cancelled.")
+
+    def on_failed(self, why: str, values: tuple) -> None:
+        self.status(why, *values)
         self.details.setChecked(True)
 
     def on_finished(self) -> None:
@@ -470,12 +548,19 @@ class Window(QWidget):
         self.cancel.setEnabled(True)
         self.refresh()
 
+    def confirm_close(self) -> bool:
+        box = QMessageBox(QMessageBox.Icon.Question, tr("Stop making the image?"),
+                          tr("It is not finished: closing the window throws away what is done."),
+                          parent=self)
+        # Qt has its own Yes and No in the system's language, not in this one.
+        stop = box.addButton(tr("Stop and close"), QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(box.addButton(tr("Go on"), QMessageBox.ButtonRole.RejectRole))
+        box.exec()
+        return box.clickedButton() is stop
+
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt's name
         if self.work is not None:
-            answer = QMessageBox.question(
-                self, tr("Stop making the image?"),
-                tr("It is not finished: closing the window throws away what is done."))
-            if answer != QMessageBox.StandardButton.Yes:
+            if not self.confirm_close():
                 event.ignore()
                 return
         # It may have finished while the question was up.
@@ -486,7 +571,9 @@ class Window(QWidget):
 
 
 def main() -> int:
+    global language
     app = QApplication(sys.argv)
+    language = first_language()
     window = Window()
     window.show()
     return app.exec()
