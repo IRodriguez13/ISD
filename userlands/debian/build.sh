@@ -5,8 +5,10 @@
 #
 #   userlands/debian/build.sh <isa> <desktop> <out.ext2>
 #
-# <desktop> is none or a list under desktops/. DEBIAN_USER/DEBIAN_PASSWORD
-# name the administrator (sudo); root stays locked.
+# <desktop> is none or a list under desktops/. The image has no account and
+# root is locked: the first boot asks for one (overlay/usr/sbin/isd-firstboot).
+# DEBIAN_USER and DEBIAN_PASSWORD together make it at build time instead, for
+# images nobody sits at (tests).
 set -euo pipefail
 
 HERE="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
@@ -14,8 +16,12 @@ ROOT="$(CDPATH= cd -- "$HERE/../.." && pwd)"
 ISA="${1:?isa}"
 DESKTOP="${2:?desktop}"
 OUT="${3:?out image}"
-DEBIAN_USER="${DEBIAN_USER:-ir0}"
-DEBIAN_PASSWORD="${DEBIAN_PASSWORD:-ir0}"
+export DEBIAN_USER="${DEBIAN_USER:-}"
+export DEBIAN_PASSWORD="${DEBIAN_PASSWORD:-}"
+if [ "${DEBIAN_USER:+set}" != "${DEBIAN_PASSWORD:+set}" ]; then
+	echo "✗ DEBIAN_USER and DEBIAN_PASSWORD go together" >&2
+	exit 2
+fi
 
 # shellcheck source=/dev/null
 source "$HERE/userland.conf"
@@ -40,6 +46,19 @@ if [ "$DESKTOP" != none ]; then
 	[ -f "$HERE/desktops/$DESKTOP.txt" ] || { echo "✗ unknown desktop $DESKTOP" >&2; exit 2; }
 	packages="$packages,$(list "$HERE/desktops/$DESKTOP.txt")"
 	size_mb="$DEBIAN_IMAGE_DESKTOP_MB"
+	# desktops/<desktop>.conf (optional): DESKTOP_APT_RECOMMENDS=true
+	# installs what the list recommends; DESKTOP_IMAGE_MB sizes the image.
+	DESKTOP_APT_RECOMMENDS=false
+	DESKTOP_IMAGE_MB=
+	if [ -f "$HERE/desktops/$DESKTOP.conf" ]; then
+		# shellcheck source=/dev/null
+		source "$HERE/desktops/$DESKTOP.conf"
+	fi
+	size_mb="${DESKTOP_IMAGE_MB:-$size_mb}"
+fi
+aptopts=()
+if [ "${DESKTOP_APT_RECOMMENDS:-false}" = true ]; then
+	aptopts+=(--aptopt='APT::Install-Recommends "true"')
 fi
 
 work="$(dirname "$OUT")/debian-$ISA.work"
@@ -66,19 +85,25 @@ hooks=(
 	--customize-hook='printf "127.0.1.1\tisd-debian\n" >> "$1/etc/hosts"'
 	# The build host's resolver is not the image's: dhcpcd writes its own.
 	--customize-hook='rm -f "$1/etc/resolv.conf"'
+	# initscripts' checkroot.sh and checkfs.sh keep fsck's output in these
+	# files (a Debian install has them); without them checkfs says "Cannot
+	# persist the following output on disc".
+	--customize-hook='mkdir -p "$1/var/log/fsck" && touch "$1/var/log/fsck/checkroot" "$1/var/log/fsck/checkfs"'
 	# As Debian's installer does with no swap partition: a swap file
 	# (written, not sparse) that checkroot's swapon -a turns on. The
 	# host's mkswap: in the chroot, /proc/swaps is the host's.
 	--customize-hook="dd if=/dev/zero of=\"\$1/swapfile\" bs=1M count=$DEBIAN_SWAP_MB status=none && chmod 600 \"\$1/swapfile\" && /sbin/mkswap -q \"\$1/swapfile\""
 	--customize-hook='printf "/swapfile\tnone\tswap\tsw\t0\t0\n" >> "$1/etc/fstab"'
-	--customize-hook="chroot \"\$1\" sh -c 'useradd -m -s /bin/bash -G sudo $DEBIAN_USER && echo $DEBIAN_USER:$DEBIAN_PASSWORD | chpasswd && passwd -l root'"
+	--customize-hook='chroot "$1" passwd -l root'
+	# Before the runlevels, so before getty and the display manager.
+	--customize-hook='sed -i "0,/^l0:/s||fb:2345:wait:/usr/sbin/isd-firstboot\nl0:|" "$1/etc/inittab"'
 )
-# A desktop starts with startx from the administrator's ~/.xinitrc.
+# A desktop also starts with startx, from the ~/.xinitrc every account gets.
 if [ -f "$HERE/desktops/$DESKTOP.session" ]; then
-	hooks+=(
-		--customize-hook="upload '$HERE/desktops/$DESKTOP.session' /home/$DEBIAN_USER/.xinitrc"
-		--customize-hook="chroot \"\$1\" chown $DEBIAN_USER: /home/$DEBIAN_USER/.xinitrc"
-	)
+	hooks+=(--customize-hook="upload '$HERE/desktops/$DESKTOP.session' /etc/skel/.xinitrc")
+fi
+if [ -n "$DEBIAN_USER" ]; then
+	hooks+=(--customize-hook='chroot "$1" isd-firstboot "$DEBIAN_USER" && printf "%s:%s\n" "$DEBIAN_USER" "$DEBIAN_PASSWORD" | chroot "$1" chpasswd')
 fi
 
 # A foreign ISA runs its maintainer scripts through qemu-user (binfmt_misc).
@@ -87,7 +112,7 @@ if [ "$ISA" != "$(uname -m)" ] && [ ! -e "/proc/sys/fs/binfmt_misc/qemu-$ISA" ];
 	exit 2
 fi
 "$MMDEBSTRAP" --mode=unshare --variant="$DEBIAN_VARIANT" --architectures="$ISD_ARCH_DEBIAN" \
-	--include="$packages" "${hooks[@]}" \
+	"${aptopts[@]}" --include="$packages" "${hooks[@]}" \
 	"$DEBIAN_SUITE" "$tar" "$DEBIAN_MIRROR"
 
 # Unpack as root of a user namespace, so the image keeps root's files;

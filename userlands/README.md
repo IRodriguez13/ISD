@@ -27,12 +27,22 @@ on it. The ISA's Debian name is `ISD_ARCH_DEBIAN` in
 in binfmt_misc on the host; `build.sh` says so when it is missing.
 `MMDEBSTRAP=` names an mmdebstrap outside `PATH`.
 
-The administrator is `DEBIAN_USER` (default `ir0`, password
-`DEBIAN_PASSWORD`, in group sudo); root stays locked. The image uses Debian's
-own network setup (ifupdown + dhcpcd on eth0) and ISD's fastfetch
-configuration, whose Kernel line shows IR0.
+The image holds no account and root is locked: the first boot asks for a user
+name and a password on the console, before the login prompt or the display
+manager (`overlay/usr/sbin/isd-firstboot`). That account administers the system
+through `sudo`. For an image nobody sits at (tests), `DEBIAN_USER` and
+`DEBIAN_PASSWORD` in the environment, both of them, make the account at build
+time instead.
+
+The image uses Debian's own network setup (ifupdown + dhcpcd on eth0) and ISD's
+fastfetch configuration, whose Kernel line shows IR0.
+
+The desktops `xfce-full`, `mate-full`, `lxqt-full` and `lxde-full` are what
+Debian's installer gives for each (its tasksel task with what it recommends:
+display manager, applications, themes, Firefox). `xfce` and `mate` are the
+small ones, started with `startx`.
 
 ```
 make x86-64 debian build          # console image
-make menuconfig                   # Userland: debian, Desktop: xfce or mate
+make menuconfig                   # Userland: debian, Desktop: xfce-full, mate-full, …
 ```
