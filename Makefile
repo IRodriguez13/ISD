@@ -117,7 +117,7 @@ endif
 	compat-links isd-defconfig isdconfig validate-config resolve-packages \
 	plan \
 	print-artifacts print-artifacts-mk update-machine image-ext2-home \
-	run doctor \
+	run studio doctor \
 	ai-dev-rules-install isd clear targets $(ISD_DEPRECATED_NAMES) \
 	$(ISD_SELECTOR_GOALS) \
 	$(addprefix build-,$(RESOLVED_PACKAGES)) packages
@@ -151,6 +151,11 @@ run:
 	IR0_ISD_ROOT="$(CURDIR)" ARCH="$(ARCH)" PROFILE="$(PROFILE)" \
 		"$(IR0_ROOT)/scripts/run_qemu.sh" "$$mode"
 
+# One bootable disk image from the catalog of editions, in a window (PyQt6 or
+# PyQt5). python3 -m studio.cli does the same from a terminal.
+studio:
+	@IR0_ROOT="$(IR0_ROOT)" python3 -m studio.gui
+
 doctor:
 	@chmod +x scripts/doctor.sh
 	@IR0_ROOT="$(IR0_ROOT)" ARCH="$(ARCH)" PROFILE="$(PROFILE)" scripts/doctor.sh
@@ -170,6 +175,7 @@ help:
 	@echo "  make menuconfig              choose and persist ISA/profile/packages"
 	@echo "  make build                   build the selected bootable distro image"
 	@echo "  make run                     boot the selected image in IR0/QEMU"
+	@echo "  make studio                  pick a Debian system by its picture, get a bootable disk image"
 	@echo "  make doctor                  check host tools and package availability"
 	@echo "  make clean                   remove regenerable outputs"
 	@echo ""

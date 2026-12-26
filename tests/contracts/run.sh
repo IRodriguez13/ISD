@@ -794,6 +794,12 @@ done
 bash -n userlands/debian/build.sh && ok "L debian builder parses" || bad "L debian builder syntax"
 rm -f "$LCFG"
 
+# --- M ISD Studio -----------------------------------------------------------
+echo "-- M studio --"
+python3 tests/contracts/studio_test.py >"$TMP/m-studio" 2>&1 \
+	&& ok "M studio engine: $(tail -1 "$TMP/m-studio")" \
+	|| { cat "$TMP/m-studio"; bad "M studio engine"; }
+
 echo ""
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]

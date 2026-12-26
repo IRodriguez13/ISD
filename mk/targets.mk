@@ -10,9 +10,10 @@
 ISD_HELP_GROUPS := build config check integration maintenance
 
 ISD_HELP_TITLE.build := Build
-ISD_TARGETS.build := build isd run fetch headers build-<pkg> plan
+ISD_TARGETS.build := build isd run studio fetch headers build-<pkg> plan
 ISD_HELP.build := build the selected distro image (auto-parallel, RAM-aware)
 ISD_HELP.isd := compatibility alias for build
+ISD_HELP.studio := pick a Debian system by its picture, get a bootable disk image
 ISD_HELP.run := boot the selected image through the sibling IR0 QEMU runner
 ISD_HELP.fetch := download and unpack the sources of the resolved packages
 ISD_HELP.headers := export the IR0 UAPI headers to sysroot/<arch> only

@@ -76,6 +76,23 @@ make run                            # boot that image through IR0/QEMU
 make doctor                         # verify host tools and selected packages
 ```
 
+## ISD Studio: one bootable image from a picture
+
+```bash
+make studio                         # a window with the catalog (PyQt6 or PyQt5)
+python3 -m studio.cli list          # the same from a terminal
+python3 -m studio.cli create xfce-full -o xfce.img
+python3 -m studio.cli create none -f qcow2 -k ~/my/kernel-x64.iso
+```
+
+You choose an edition (Debian with Xfce, MATE, LXQt or LXDE, or without a
+desktop) and get one disk file with GRUB, the IR0 kernel and the whole system.
+It starts by itself, with no ISO beside it: give it to the machine as a virtio
+disk. The first start asks for a user name and a password. See
+[studio/README.md](studio/README.md).
+
+## What a build gives
+
 The default selection is `x86-64 desktop`. Outputs are ISA-local under
 `out/<arch>/` and `sysroot/<arch>/`, so an x86-64 and aarch64 build cannot
 overwrite one another. Positional selectors such as `make arm minimal` remain

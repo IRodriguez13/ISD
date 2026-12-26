@@ -11,6 +11,8 @@ userlands/<name>/
   userland.conf     the userland's facts (suite, mirror, image sizes)
   packages.txt      what every image of it holds
   desktops/<d>.txt  what desktop <d> adds; <d>.session starts it from startx
+  desktops/<d>.conf how to build it, and its title and text in ISD Studio;
+                    <d>.png is its picture there
   overlay/          files copied over the image
 ```
 
@@ -33,6 +35,11 @@ manager (`overlay/usr/sbin/isd-firstboot`). That account administers the system
 through `sudo`. For an image nobody sits at (tests), `DEBIAN_USER` and
 `DEBIAN_PASSWORD` in the environment, both of them, make the account at build
 time instead.
+
+Downloaded packages stay in `~/.cache/isd/debian` (`DEBIAN_CACHE`), shared by
+all desktops: a rebuild downloads only what is new. A build that replaces an
+image keeps the previous one as `<image>.old`. `make run` starts the image that
+is there and builds only when there is none.
 
 The image uses Debian's own network setup (ifupdown + dhcpcd on eth0) and ISD's
 fastfetch configuration, whose Kernel line shows IR0.
