@@ -30,6 +30,7 @@ source "$ROOT/scripts/arch-policy.sh"
 isd_arch_load "$ISA" || { echo "✗ unknown ISA $ISA" >&2; exit 2; }
 [ -n "${ISD_ARCH_DEBIAN:-}" ] || { echo "✗ $ISA: no ISD_ARCH_DEBIAN" >&2; exit 2; }
 
+DEBIAN_CACHE="${DEBIAN_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/isd/debian/$DEBIAN_SUITE-$ISD_ARCH_DEBIAN}"
 MMDEBSTRAP="${MMDEBSTRAP:-mmdebstrap}"
 for tool in "$MMDEBSTRAP" unshare mkfs.ext2; do
 	command -v "$tool" >/dev/null || { echo "✗ $tool not found (MMDEBSTRAP= names one outside PATH)" >&2; exit 2; }
@@ -63,6 +64,9 @@ fi
 
 work="$(dirname "$OUT")/debian-$ISA.work"
 mkdir -p "$work"
+# Whatever ends this, the unpacked system goes: its files belong to other
+# users of the namespace, so only the namespace's root can remove them.
+trap 'unshare --map-auto --map-root-user rm -rf "$work"' EXIT
 tar="$work/root.tar"
 
 # The overlay and ISD's fastfetch configuration, as one archive of root's
@@ -77,7 +81,17 @@ cp -R "$ROOT/rootfs/base/etc/xdg/fastfetch" "$stage/etc/xdg/"
 tar -C "$stage" --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX -cf "$overlay" .
 rm -rf "$stage"
 
+# The packages stay here between builds and are shared by every desktop, so
+# apt downloads only what is new. It checks each file against the archive's
+# signed index, so a damaged or outdated one is downloaded again.
+mkdir -p "$DEBIAN_CACHE"
+
 hooks=(
+	--setup-hook='mkdir -p "$1/var/cache/apt/archives"'
+	--setup-hook="sync-in '$DEBIAN_CACHE' /var/cache/apt/archives"
+	--customize-hook="sync-out /var/cache/apt/archives '$DEBIAN_CACHE'"
+	# dpkg syncs no file while the image is made, and does on the image.
+	--customize-hook='rm -f "$1/etc/dpkg/dpkg.cfg.d/99mmdebstrap"'
 	--customize-hook="tar-in '$overlay' /"
 	--customize-hook='echo isd-debian > "$1/etc/hostname"'
 	# As debian-installer: the host's name resolves (127.0.1.1), or sudo
@@ -112,12 +126,18 @@ if [ "$ISA" != "$(uname -m)" ] && [ ! -e "/proc/sys/fs/binfmt_misc/qemu-$ISA" ];
 	exit 2
 fi
 "$MMDEBSTRAP" --mode=unshare --variant="$DEBIAN_VARIANT" --architectures="$ISD_ARCH_DEBIAN" \
+	--skip=essential/unlink \
+	--dpkgopt=force-unsafe-io \
 	"${aptopts[@]}" --include="$packages" "${hooks[@]}" \
 	"$DEBIAN_SUITE" "$tar" "$DEBIAN_MIRROR"
 
 # Unpack as root of a user namespace, so the image keeps root's files;
 # device nodes cannot be made there, and the kernel provides /dev anyway.
-rm -f "$OUT"
+# The image being replaced may hold someone's files: keep it as .old.
+if [ -e "$OUT" ]; then
+	mv -f "$OUT" "$OUT.old"
+	echo "  KEEP    the previous image is $OUT.old"
+fi
 unshare --map-auto --map-root-user sh -euc '
 	tree="$1/tree"; tar="$2"; out="$3"; mb="$4"
 	rm -rf "$tree"; mkdir "$tree"
