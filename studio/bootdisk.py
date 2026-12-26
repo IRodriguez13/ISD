@@ -8,7 +8,6 @@ from __future__ import annotations
 import errno
 import os
 import secrets
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -134,7 +133,5 @@ def make(rootfs: Path, kernel: Path, title: str, manifest: str, out: Path,
         cfg, info = work / "grub.cfg", work / "isd-image.json"
         cfg.write_text(GRUB_CFG.format(title=title, kernel=KERNEL, partuuid=partuuid))
         info.write_text(manifest)
-        staged = work / "kernel"
-        shutil.copyfile(kernel, staged)
-        _install_boot(out, {KERNEL: staged, "/boot/grub/grub.cfg": cfg,
+        _install_boot(out, {KERNEL: kernel, "/boot/grub/grub.cfg": cfg,
                             "/boot/isd-image.json": info}, work)

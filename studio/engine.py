@@ -130,7 +130,7 @@ class Engine:
                 self._step(step)
                 self._run(argv)
             self._step("kernel-check")
-            return kernel.development()
+            return kernel.development(work)
         except kernel.KernelError as e:
             raise EngineError(str(e).format(path)) from e
 

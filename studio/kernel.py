@@ -48,9 +48,12 @@ def check(path: Path) -> None:
         raise KernelError("{0} cannot find its disk by PARTUUID: it is older than these images")
 
 
-def _describe(path: Path, channel: str, revision: str) -> Kernel:
-    check(path)
-    return Kernel(path, channel, revision, hashlib.sha256(path.read_bytes()).hexdigest())
+def _take(path: Path, work: Path, channel: str, revision: str) -> Kernel:
+    """A copy in @work, checked: @path may be rebuilt before it is used."""
+    own = work / "kernel"
+    shutil.copyfile(path, own)
+    check(own)
+    return Kernel(own, channel, revision, hashlib.sha256(own.read_bytes()).hexdigest())
 
 
 def custom(path: Path, work: Path) -> Kernel:
@@ -71,7 +74,7 @@ def custom(path: Path, work: Path) -> Kernel:
         if not out.is_file():
             raise KernelError("{0} is an ISO without " + IN_ISO)
         path = out
-    return _describe(path, CUSTOM, "")
+    return _take(path, work, CUSTOM, "")
 
 
 def development_steps(tree: Path = IR0_ROOT) -> list[tuple[str, list[str]]]:
@@ -84,7 +87,7 @@ def development_steps(tree: Path = IR0_ROOT) -> list[tuple[str, list[str]]]:
     return steps
 
 
-def development(tree: Path = IR0_ROOT) -> Kernel:
+def development(work: Path, tree: Path = IR0_ROOT) -> Kernel:
     git = subprocess.run(["git", "-C", str(tree), "describe", "--always", "--dirty", "--abbrev=12"],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
-    return _describe(tree / PRODUCT, DEVELOPMENT, git.stdout.strip())
+    return _take(tree / PRODUCT, work, DEVELOPMENT, git.stdout.strip())

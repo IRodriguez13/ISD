@@ -76,7 +76,11 @@ class Studio(unittest.TestCase):
     @unittest.skipIf(MISSING, "tools missing")
     def test_image(self) -> None:
         good = fake_kernel(self.dir / "my kernel{0}")
+        contents = good.read_bytes()
         self.small_system()
+        # The file may change once it is checked: the image has what was checked.
+        self.engine.report = lambda e: (self.events.append(e),
+                                        good.write_bytes(b"rebuilt") if e.get("step") == "compose" else None)
         out = self.create("none", str(good))
         with out.open("rb") as f:
             mbr = f.read(512)
@@ -89,7 +93,7 @@ class Studio(unittest.TestCase):
         cfg = self.read(out, "/boot/grub/grub.cfg").decode()
         self.assertIn(f"root=PARTUUID={signature:08x}-01", cfg)
         installed = [w for w in cfg.split() if w.startswith("/boot/")]
-        self.assertEqual(self.read(out, installed[0]), good.read_bytes())
+        self.assertEqual(self.read(out, installed[0]), contents)
         info = json.loads(self.read(out, "/boot/isd-image.json"))
         self.assertEqual((info["edition"], info["kernel"]["channel"]), ("none", "custom"))
         self.assertEqual(self.events[-1]["event"], "done")
