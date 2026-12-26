@@ -15,6 +15,13 @@ AUTH_LIB="${LIB}/ir0_auth.c"
 KEYMAP_LIB="${LIB}/ir0_keymap.c"
 CFLAGS="-static -Os -I${LIB}"
 [ -d "${SYSROOT}/usr/include" ] && CFLAGS="$CFLAGS -isystem ${SYSROOT}/usr/include"
+# musl exposes crypt(3) from libc; glibc-based cross toolchains keep it in
+# libcrypt.  Keep the distinction local to the service link step so the
+# package recipes and the portable service sources stay ISA-neutral.
+AUTH_LDLIBS=""
+if ! "$CC" -dumpmachine 2>/dev/null | grep -q -- '-musl'; then
+	AUTH_LDLIBS="-lcrypt"
+fi
 
 PRODUCT_STAGE="${PRODUCT_OUT}/stage-bin"
 SMOKE_STAGE="${SMOKE_OUT}/stage-bin"
@@ -33,7 +40,7 @@ cc_one()
 	local outdir="$1" name="$2" src="$3"
 	shift 3
 	# shellcheck disable=SC2086
-	"$CC" $CFLAGS -o "${outdir}/${name}" "${SVC}/${src}" "$@"
+	"$CC" $CFLAGS -o "${outdir}/${name}" "${SVC}/${src}" "$@" $AUTH_LDLIBS
 }
 
 build_product()

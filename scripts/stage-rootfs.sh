@@ -295,7 +295,12 @@ ln -f "${DEST}/usr/bin/busybox-auth" "${DEST}/bin/su"
 # reports failure even though the applet is present. With 131 applets the list
 # fit in a single write and the race stayed hidden; at 386 it rejected a
 # different, perfectly present applet on nearly every run.
-BB_APPLETS="$("${DEST}/bin/busybox" --list)"
+if [ -f "${BUSYBOX}.applets" ]; then
+	BB_APPLETS="$(cat "${BUSYBOX}.applets")"
+	install -m 0644 "${BUSYBOX}.applets" "${DEST}/etc/busybox-full.applets"
+else
+	BB_APPLETS="$("${DEST}/bin/busybox" --list)"
+fi
 
 link_applet() {
 	local ap="$1"

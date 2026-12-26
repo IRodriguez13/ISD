@@ -25,7 +25,13 @@ cleanup() { rm -rf "$TMPDIR"; }
 trap cleanup EXIT
 
 ln -sf "$(realpath "$BUSYBOX_BIN")" "$TMPDIR/busybox"
-LIST="$("$TMPDIR/busybox" --list 2>/dev/null | tr ' ,\t' '\n\n\n' | sed '/^$/d' | sort -u)"
+if [ "$(uname -m)" = x86_64 ] && file -b "$BUSYBOX_BIN" | grep -q 'AArch64'; then
+	# Cross-built target binaries cannot be executed on the build host.  The
+	# manifest is still checked for syntax and becomes the staging contract.
+	LIST="$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$MANIFEST" | sort -u)"
+else
+	LIST="$("$TMPDIR/busybox" --list 2>/dev/null | tr ' ,\t' '\n\n\n' | sed '/^$/d' | sort -u)"
+fi
 if [[ -z "$LIST" ]]; then
 	echo "✗ busybox --list empty (wrong binary or applet-as-argv0?)" >&2
 	exit 1
