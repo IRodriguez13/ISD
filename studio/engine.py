@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -45,7 +46,12 @@ Report = Callable[[dict], None]
 
 
 class EngineError(Exception):
-    pass
+    """Why there is no image: a text with {0}, {1}... for @args, so that a face
+    can say it in the user's language."""
+
+    def __init__(self, text: str, *args: object) -> None:
+        super().__init__(text.format(*args))
+        self.text, self.values = text, args
 
 
 class Cancelled(Exception):
@@ -83,6 +89,8 @@ class Engine:
         self.child = subprocess.Popen(argv, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                       text=True, errors="replace", start_new_session=True)
+        if self.cancelled:      # cancel() may have come before there was a child
+            self.cancel()
         for line in self.child.stdout:
             line = line.rstrip("\n").rsplit("\r", 1)[-1]
             self.report({"event": "log", "text": line})
@@ -95,7 +103,7 @@ class Engine:
         if self.cancelled:
             raise Cancelled
         if code != 0:
-            raise EngineError(f"{argv[0]} failed ({code})")
+            raise EngineError("{0} failed ({1})", Path(argv[0]).name, code)
 
     def _base(self, edition: Edition) -> Path:
         """The edition's system as an ext2 image nobody has started."""
@@ -132,18 +140,17 @@ class Engine:
             self._step("kernel-check")
             return kernel.development(work)
         except kernel.KernelError as e:
-            raise EngineError(str(e).format(path)) from e
+            raise EngineError(str(e), path) from e
 
     def create(self, edition: Edition, out: Path, choice: str = kernel.DEVELOPMENT,
                fmt: str = "raw") -> Path:
         """@edition as the bootable disk image @out, which must not exist."""
         if not edition.available:
-            raise EngineError(f"{edition.title} is not available yet")
-        if out.exists():
-            raise EngineError(f"{out} exists already")
+            raise EngineError("{0} is not available yet", edition.title)
+        check_output(out)
         missing = missing_tools(fmt)
         if missing:
-            raise EngineError("missing: " + ", ".join(t for t, _ in missing))
+            raise EngineError("missing: {0}", ", ".join(t for t, _ in missing))
         part = out.with_name(out.name + ".part")
         raw = part if fmt == "raw" else out.with_name(out.name + ".raw.part")
         with tempfile.TemporaryDirectory(prefix="isd-studio-") as tmp:
@@ -159,6 +166,12 @@ class Engine:
             text = json.dumps(manifest, indent=2) + "\n"
             try:
                 self._step("compose")
+                # The holes of the system take no room, nor does a format's copy
+                # more than what the raw one holds.
+                need = base.stat().st_blocks * 512 * (1 if fmt == "raw" else 2)
+                if shutil.disk_usage(out.parent).free < need:
+                    raise EngineError("{0} has no room for the image: it needs {1} GB free",
+                                      out.parent, math.ceil(need / 1e9))
                 bootdisk.make(base, chosen.path, f"ISD {edition.title}", text, raw, self._progress)
                 if fmt != "raw":
                     self._step("convert")
@@ -169,6 +182,18 @@ class Engine:
                 part.unlink(missing_ok=True)
         self.report({"event": "done", "image": str(out), **manifest})
         return out
+
+
+def check_output(out: Path) -> None:
+    """Raise EngineError unless an image can be made at @out: before the work."""
+    if out.is_dir():
+        raise EngineError("{0} is a folder: give the image a name", out)
+    if out.exists():
+        raise EngineError("{0} exists already. Choose another name.", out)
+    if not out.parent.is_dir():
+        raise EngineError("the folder {0} does not exist", out.parent)
+    if not os.access(out.parent, os.W_OK | os.X_OK):
+        raise EngineError("you cannot write in {0}", out.parent)
 
 
 def base_inputs(edition: Edition) -> str:

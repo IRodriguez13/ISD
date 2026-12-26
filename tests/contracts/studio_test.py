@@ -30,11 +30,23 @@ def fake_kernel(path: Path, machine: int = kernel.EM_X86_64, magic: bytes = kern
     return path
 
 
-class Studio(unittest.TestCase):
+class Case(unittest.TestCase):
+    """A directory of its own, with a small system in it."""
+
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
+
+    def small_base(self) -> Path:
+        base = self.dir / "base.img"
+        subprocess.run(["mkfs.ext2", "-q", "-F", "-b", "4096", str(base), "16M"], check=True)
+        return base
+
+
+class Studio(Case):
+    def setUp(self) -> None:
+        super().setUp()
         self.events: list[dict] = []
         self.engine = engine.Engine(self.events.append)
 
@@ -49,8 +61,7 @@ class Studio(unittest.TestCase):
         self.assertEqual(list(self.dir.glob("out/*")), [])
 
     def small_system(self) -> None:
-        base = self.dir / "base.img"
-        subprocess.run(["mkfs.ext2", "-q", "-F", "-b", "4096", str(base), "16M"], check=True)
+        base = self.small_base()
         self.engine._base = lambda edition: base
 
     def test_catalog(self) -> None:

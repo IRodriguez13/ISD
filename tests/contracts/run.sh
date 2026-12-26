@@ -796,9 +796,10 @@ rm -f "$LCFG"
 
 # --- M ISD Studio -----------------------------------------------------------
 echo "-- M studio --"
-python3 tests/contracts/studio_test.py >"$TMP/m-studio" 2>&1 \
-	&& ok "M studio engine: $(tail -1 "$TMP/m-studio")" \
-	|| { cat "$TMP/m-studio"; bad "M studio engine"; }
+for t in studio_test studio_gui_test; do
+	python3 "tests/contracts/$t.py" >"$TMP/$t" 2>&1 \
+		&& ok "M $t: $(tail -1 "$TMP/$t")" || { cat "$TMP/$t"; bad "M $t"; }
+done
 
 echo ""
 echo "PASS=$PASS FAIL=$FAIL"

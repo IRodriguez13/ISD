@@ -24,7 +24,7 @@ EM_X86_64 = 62
 
 
 class KernelError(Exception):
-    """The kernel cannot be used; str() says why."""
+    """The kernel cannot be used; str() says why, with {0} for its path."""
 
 
 @dataclass(frozen=True)
