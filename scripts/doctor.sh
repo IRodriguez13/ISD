@@ -51,6 +51,11 @@ else
 	need "qemu-system-$qemu_arch" "QEMU $qemu_arch smoke"
 fi
 
+read -r userland _ < <(python3 "$ROOT/scripts/isdconfig.py" --profile "$PROFILE" userland 2>/dev/null) || userland=busybox
+if [[ "$userland" == debian ]]; then
+	need "${MMDEBSTRAP:-mmdebstrap}" "Debian images: apt install mmdebstrap"
+fi
+
 if [[ ! -x "$IR0_ROOT/scripts/run_qemu.sh" ]]; then
 	echo "  MISS IR0 scripts/run_qemu.sh"
 	fail=1

@@ -476,6 +476,18 @@ def cmd_set(path: Path, profile: str, assignments: list[str]) -> int:
     core = core_packages(profile, path)
     pending: list[tuple[str, str, str]] = []
     for item in assignments:
+        if item.startswith("DESKTOP="):
+            userland = profile_userland(profile, path)
+            desktop = item.split("=", 1)[1].strip()
+            if desktop not in userland_desktops(userland):
+                print(
+                    f"✗ {userland} has no DESKTOP={desktop}: "
+                    + " ".join(userland_desktops(userland)),
+                    file=sys.stderr,
+                )
+                return 1
+            data["DESKTOP"] = desktop
+            continue
         parsed = _normalize_assignment(item)
         if parsed is None:
             print(f"✗ expected KEY=y|n, got {item!r}", file=sys.stderr)
@@ -1138,7 +1150,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     sub.add_parser("show", help="print effective config")
-    p_set = sub.add_parser("set", help="set CONFIG_PKG_* / CONFIG_APPLET_*=y|n")
+    p_set = sub.add_parser("set", help="set CONFIG_PKG_* / CONFIG_APPLET_*=y|n, DESKTOP=<name>")
     p_set.add_argument("assignments", nargs="+", help="KEY=VAL …")
     sub.add_parser("validate", help="validate config against recipes")
     p_plan = sub.add_parser("plan", help="print immutable build plan (does not build)")
