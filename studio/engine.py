@@ -46,7 +46,7 @@ Report = Callable[[dict], None]
 
 
 class EngineError(Exception):
-    """Why there is no image: a text with {0}, {1}... for @args, so that a face
+    """Why it could not be done: a text with {0}, {1}... for @args, so that a face
     can say it in the user's language."""
 
     def __init__(self, text: str, *args: object) -> None:

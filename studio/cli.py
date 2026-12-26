@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""ISD Studio from a terminal: python3 -m studio.cli list | create."""
+"""ISD Studio from a terminal: python3 -m studio.cli list | create | start."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import catalog, engine, kernel
+from . import catalog, engine, kernel, machine
 
 STEPS = {
     "index": "reading Debian's package index", "base-get": "downloading the base system",
@@ -33,6 +33,10 @@ def main() -> int:
                         help="development (default), stable, or the path of a kernel or its ISO")
     create.add_argument("-f", "--format", default="raw", choices=engine.FORMATS)
     create.add_argument("-v", "--verbose", action="store_true", help="show the builder's output")
+    start = sub.add_parser("start", help="start an image in a QEMU window")
+    start.add_argument("image", type=Path)
+    start.add_argument("-f", "--format", choices=engine.FORMATS,
+                       help="when the name of the image does not say it")
     args = parser.parse_args()
 
     if args.cmd == "list":
@@ -43,6 +47,20 @@ def main() -> int:
                                   "picture": str(e.picture) if e.picture else None}))
             else:
                 print(f"{e.name:10} {e.title:10} {'' if e.available else '(not yet) '}{e.summary}")
+        return 0
+
+    if args.cmd == "start":
+        try:
+            started = machine.start(args.image, args.format)
+        except (engine.EngineError, OSError) as e:
+            print(f"✗ {e}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(started))
+        else:
+            print(f"✓ {started['image']} is running in its own window")
+            if not started["kvm"]:
+                print("! KVM cannot be used here: it will be slow", file=sys.stderr)
         return 0
 
     def report(event: dict) -> None:

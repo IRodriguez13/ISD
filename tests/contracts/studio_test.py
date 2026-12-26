@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 """ISD Studio's engine without a Debian build: a small ext2 image stands in for
-the edition's system, and a made-up ELF header for the kernel."""
+the edition's system, a made-up ELF header for the kernel, and a script for
+QEMU."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from studio import bootdisk, catalog, engine, kernel  # noqa: E402
+from studio import ROOT, bootdisk, catalog, engine, kernel, machine  # noqa: E402
 
 MISSING = engine.missing_tools("qcow2")
 
@@ -28,6 +29,16 @@ def fake_kernel(path: Path, machine: int = kernel.EM_X86_64, magic: bytes = kern
     struct.pack_into("<H", head, 18, machine)
     path.write_bytes(bytes(head) + magic + bytes(100) + option + b"\0")
     return path
+
+
+FAKE_QEMU = """#!/bin/sh
+for a in "$@"; do printf '%s\\n' "$a"; done > "$0.argv"
+cat "$0.says" >&2 2>/dev/null
+exit "$(cat "$0.code")"
+"""
+LOCKED = """qemu-system-x86_64: -drive file=a: Failed to get "write" lock
+Is another process using the image [a]?
+"""
 
 
 class Case(unittest.TestCase):
@@ -42,6 +53,33 @@ class Case(unittest.TestCase):
         base = self.dir / "base.img"
         subprocess.run(["mkfs.ext2", "-q", "-F", "-b", "4096", str(base), "16M"], check=True)
         return base
+
+    def disk(self, name: str = "disk.img", fmt: str = "raw") -> Path:
+        """An image that says it is @fmt, and has nothing."""
+        at, signature = machine.SIGNATURES[fmt]
+        path = self.dir / name
+        path.write_bytes(bytes(at) + signature + bytes(512))
+        return path
+
+    def fake_qemu(self, code: int = 0, says: str = "") -> Path:
+        """A QEMU, the only one in PATH, that ends with @code; return where it
+        leaves its arguments."""
+        qemu = self.dir / "bin" / machine.QEMU
+        if not qemu.parent.is_dir():
+            qemu.parent.mkdir()
+            path = os.environ["PATH"]
+            self.addCleanup(lambda: os.environ.update(PATH=path))
+            os.environ["PATH"] = f"{qemu.parent}:/usr/bin:/bin"
+        qemu.write_text(FAKE_QEMU)
+        qemu.chmod(0o755)
+        Path(f"{qemu}.code").write_text(str(code))
+        Path(f"{qemu}.says").write_text(says)
+        return Path(f"{qemu}.argv")
+
+    def no_qemu(self) -> None:
+        path = os.environ["PATH"]
+        self.addCleanup(lambda: os.environ.update(PATH=path))
+        os.environ["PATH"] = str(self.dir)
 
 
 class Studio(Case):
@@ -127,6 +165,119 @@ class Studio(Case):
     def read(self, image: Path, name: str) -> bytes:
         return subprocess.run(["debugfs", "-R", f"cat {name}", f"{image}?offset={bootdisk.GAP}"],
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True).stdout
+
+
+class Start(Case):
+    """Starting an image: what QEMU is asked for, and why it could not be."""
+
+    def after(self, argv: list[str], option: str) -> list[str]:
+        return [value for name, value in zip(argv, argv[1:]) if name == option]
+
+    def start(self, image: Path, fmt: str | None = None) -> list[str]:
+        said = self.fake_qemu()
+        event = machine.start(image, fmt)
+        self.assertEqual((event["event"], event["image"]), ("started", str(image)))
+        return said.read_text().splitlines()
+
+    def refused(self, why: str, image: Path, fmt: str | None = None) -> None:
+        with self.assertRaisesRegex(engine.EngineError, why):
+            machine.start(image, fmt)
+
+    def test_machine(self) -> None:
+        # Whatever the name has, it is one value of one argument.
+        image = self.disk("my disk,format=qcow2;$(touch x) {0}.img")
+        argv = self.start(image)
+        drive, = self.after(argv, "-drive")
+        self.assertEqual(drive.replace(",,", "\0").split(","),
+                         ["file=" + str(image).replace(",", "\0"), "format=raw", "if=virtio"])
+        self.assertIn("-daemonize", argv)       # it outlives Studio
+        self.assertEqual(self.after(argv, "-vga"), ["std"])
+        self.assertEqual(self.after(argv, "-device"), ["virtio-tablet-pci", "rtl8139,netdev=net0"])
+
+    def test_formats(self) -> None:
+        for fmt, suffix in engine.FORMATS.items():
+            image = self.disk("disk" + suffix, fmt)
+            self.assertIn(f"file={image},format={fmt},if=virtio", self.start(image))
+        # The name decides, never what a guest may have written in its disk.
+        self.refused("not a disk image in raw format", self.disk("lies.img", "qcow2"))
+        self.refused("not a disk image in qcow2 format", self.disk("lies.qcow2", "raw"))
+        named = self.disk("odd.disk", "qcow2")
+        self.refused("not a disk image in raw format", named)
+        self.assertIn(f"file={named},format=qcow2,if=virtio", self.start(named, "qcow2"))
+
+    @unittest.skipIf(MISSING, "tools missing")
+    def test_signatures(self) -> None:
+        for fmt in ("qcow2", "vdi", "vmdk"):
+            image = self.dir / ("real" + engine.FORMATS[fmt])
+            subprocess.run(["qemu-img", "create", "-q", "-f", fmt, str(image), "1M"], check=True)
+            machine.check(image, fmt)
+
+    def test_kvm(self) -> None:
+        kvm = machine.KVM
+        self.addCleanup(lambda: setattr(machine, "KVM", kvm))
+        image = self.disk()
+        machine.KVM = str(self.dir / "no-kvm")
+        argv = self.start(image)
+        self.assertEqual((self.after(argv, "-accel"), self.after(argv, "-cpu")), (["tcg"], []))
+        self.assertFalse(machine.start(image)["kvm"])
+        Path(machine.KVM).touch()
+        if machine.platform.machine() == "x86_64":
+            argv = self.start(image)
+            self.assertEqual((self.after(argv, "-accel"), self.after(argv, "-cpu")), (["kvm"], ["host"]))
+
+    def test_size(self) -> None:
+        sysconf, count = os.sysconf, os.cpu_count
+        self.addCleanup(lambda: (setattr(os, "sysconf", sysconf), setattr(os, "cpu_count", count)))
+        for host_mb, host_cpus, given in ((65536, 16, (4096, 4)), (4096, 2, (2048, 2))):
+            os.sysconf = lambda name, mb=host_mb: mb * 256 if name == "SC_PHYS_PAGES" else 4096
+            os.cpu_count = lambda n=host_cpus: n
+            self.assertEqual(machine.size(), given)
+
+    def test_refusals(self) -> None:
+        said = self.fake_qemu()
+        text = self.dir / "text.img"
+        text.write_text("hello")
+        self.refused("does not exist", self.dir / "nothing.img")
+        self.refused("not a disk image", text)
+        self.refused("not a disk image", self.dir)
+        locked = self.disk("locked.img")
+        locked.chmod(0o400)
+        if os.getuid() != 0:
+            self.refused("cannot write", locked)
+        self.assertFalse(said.exists())
+        image = self.disk()
+        self.fake_qemu(1, LOCKED)
+        self.refused("in use", image)
+        self.fake_qemu(1, "gtk initialization failed\n")
+        self.refused("did not start: gtk initialization failed", image)
+        self.no_qemu()
+        self.refused("needs QEMU: sudo apt install", image)
+
+    def cli(self, *args: str) -> tuple[int, str, str]:
+        run = subprocess.run([sys.executable, "-m", "studio.cli", *args], cwd=ROOT,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
+        return run.returncode, run.stdout, run.stderr
+
+    def test_command_line(self) -> None:
+        image = self.disk("odd.disk", "vdi")
+        said = self.fake_qemu()
+        code, out, _ = self.cli("start", str(image), "-f", "vdi")
+        self.assertEqual(code, 0)
+        self.assertIn(str(image), out)
+        self.assertIn("format=vdi", said.read_text())
+        code, out, _ = self.cli("--json", "start", str(image), "-f", "vdi")
+        self.assertEqual((code, json.loads(out)["event"]), (0, "started"))
+        nothing = str(self.dir / "nothing.img")
+        self.assertEqual(self.cli("start", nothing), (1, "", f"✗ {nothing} does not exist\n"))
+        self.fake_qemu(1, LOCKED)
+        code, out, err = self.cli("start", str(image), "-f", "vdi")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("in use", err)
+        self.assertNotIn("Traceback", err)
+        self.no_qemu()
+        code, _, err = self.cli("start", str(image), "-f", "vdi")
+        self.assertEqual(code, 1)
+        self.assertIn("needs QEMU", err)
 
 
 if __name__ == "__main__":
