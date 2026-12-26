@@ -33,7 +33,7 @@ except ImportError:
         sys.exit(0)
 
 from studio import ROOT, engine, gui, kernel  # noqa: E402
-from studio_test import MISSING, Case, fake_kernel  # noqa: E402
+from studio_test import LOCKED, MISSING, Case, fake_kernel  # noqa: E402
 
 LEFT = Qt.MouseButton.LeftButton
 app = QApplication([])
@@ -127,6 +127,80 @@ class Studio(Case):
         self.assertNotEqual(w.output.text(), str(out))
         self.assertIn(w.output.text(), self.make())
         self.assertEqual(len(list(self.out.iterdir())), 2)
+
+    def launched(self) -> str:
+        self.until(lambda: self.window.launching is None, "started")
+        return self.window.step.text()
+
+    def test_start(self) -> None:
+        w = self.window
+        self.assertFalse(w.start_made.isVisible())
+        said = self.fake_qemu()
+        self.use_kernel(self.good)
+        out = Path(w.output.text())
+        self.make()
+        self.click(w.start_made)
+        # One at a time, and the window goes on.
+        self.assertFalse(w.start_made.isEnabled() or w.start_other.isEnabled() or w.make.isEnabled())
+        self.assertIn(gui.tr("Starting {0}").format(out), w.step.text())
+        self.assertIn(gui.tr("{0} is running").format(out), self.launched())
+        self.assertIn(f"file={out},format=raw,if=virtio", said.read_text())
+        self.assertTrue(w.start_made.isEnabled() and w.start_other.isEnabled() and w.make.isEnabled())
+        # A machine that runs is not lost with the window: no question.
+        self.assertTrue(w.close())
+        self.assertEqual(self.asked, [])
+
+    def test_start_another(self) -> None:
+        w = self.window
+        said = self.fake_qemu()
+        old = self.disk("old.qcow2", "qcow2")
+        chosen = [""]
+        self.patch(gui.QFileDialog, "getOpenFileName", lambda *a: (chosen[0], ""))
+        self.click(w.start_other)       # the dialog was cancelled
+        self.assertIsNone(w.launching)
+        chosen[0] = str(old)
+        self.click(w.start_other)
+        self.assertIn(str(old), self.launched())
+        self.assertIn(f"file={old},format=qcow2,if=virtio", said.read_text())
+        self.patch(gui.machine, "has_kvm", lambda: False)
+        self.click(w.start_other)
+        self.assertIn("KVM", self.launched())
+        # Not while an image is being made.
+        self.use_kernel(self.good)
+        self.hold.clear()
+        self.click(w.make)
+        self.assertFalse(w.start_other.isEnabled())
+        self.click(w.cancel)
+        self.until(lambda: w.work is None, "cancelled")
+        self.assertTrue(w.start_other.isEnabled())
+
+    def test_start_fails(self) -> None:
+        w = self.window
+        old = self.disk("old.img")
+        self.patch(gui.QFileDialog, "getOpenFileName", lambda *a: (str(old), ""))
+        for code, says, why in ((1, LOCKED, "{0} is in use: another machine has it"),
+                                (1, "gtk initialization failed", "QEMU did not start: {0}")):
+            self.fake_qemu(code, says)
+            self.click(w.start_other)
+            self.assertEqual(self.launched(), gui.tr(why).format(old if says == LOCKED else says))
+        self.no_qemu()
+        self.click(w.start_other)
+        self.assertIn("apt install qemu-system-x86", self.launched())
+        old.unlink()
+        self.click(w.start_other)
+        self.assertEqual(self.launched(), gui.tr("{0} does not exist").format(old))
+        self.assertTrue(w.start_other.isEnabled() and w.make.isEnabled())
+
+    def test_close_while_starting(self) -> None:
+        w = self.window
+        started = threading.Event()
+        self.patch(gui.machine, "start", lambda image: (self.hold.wait(), started.set(), {
+            "event": "started", "image": str(image), "format": "raw", "kvm": True})[-1])
+        self.hold.clear()
+        w.launch(self.disk())
+        threading.Timer(0.2, self.hold.set).start()
+        self.assertTrue(w.close())
+        self.assertTrue(started.is_set())       # not left half done
 
     def test_not_offered(self) -> None:
         QTest.mouseClick(self.card("gnome"), LEFT)
@@ -261,7 +335,8 @@ class Studio(Case):
     def test_every_text_is_translated(self) -> None:
         said = set(gui.STEPS.values()) | {text for _, text in gui.FORMATS}
         said |= {c.edition.summary for c in self.window.cards.buttons()}
-        for name, calls in (("gui", {"tr"}), ("engine", {"EngineError"}), ("kernel", {"KernelError"})):
+        for name, calls in (("gui", {"tr"}), ("engine", {"EngineError"}), ("kernel", {"KernelError"}),
+                            ("machine", {"EngineError"})):
             calls = calls | ({"say", "label", "button", "status"} if name == "gui" else set())
             for node in ast.walk(ast.parse((ROOT / "studio" / f"{name}.py").read_text())):
                 if isinstance(node, ast.Call) and (

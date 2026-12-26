@@ -1,6 +1,7 @@
 # ISD Studio
 
-From an edition of the catalog to one bootable disk image.
+From an edition of the catalog to one bootable disk image, and that image
+running.
 
 | File | What it does |
 |------|--------------|
@@ -8,7 +9,8 @@ From an edition of the catalog to one bootable disk image.
 | `kernel.py` | The kernel channels, and whether a kernel can boot these images. |
 | `bootdisk.py` | The disk: MBR, GRUB, one ext2 partition, the kernel in `/boot`. No root needed. |
 | `engine.py` | `Engine.create()`, the whole operation, with its events. |
-| `cli.py`, `gui.py` | Two faces of the engine. Neither decides anything. |
+| `machine.py` | `start()`: an image in a QEMU window. |
+| `cli.py`, `gui.py` | Two faces of the engine and the machine. Neither decides anything. |
 
 ## Kernels
 
@@ -28,6 +30,25 @@ The system of an edition is kept in `out/x86_64/editions` and never started, so
 each image begins from a clean one: the second image of an edition is a copy.
 A change in the package lists, the overlay or the builder makes it anew.
 
+## Starting an image
+
+`python3 -m studio.cli start <image>`, or in the window `Start it` for the one
+just made and `Start an image…` for any other. It needs `qemu-system-x86`.
+
+- KVM when `/dev/kvm` can be used, emulation when not: slow, and it says so.
+- 4 GiB and 4 CPUs, as `make run` gives a desktop; never more than half of this
+  computer's memory, nor more CPUs than it has.
+- A virtio disk, QEMU's standard VGA (1280x800), a virtio tablet (the pointer is
+  not grabbed) and an rtl8139 card on QEMU's user network: it reaches the
+  Internet, and nothing reaches it.
+- The name decides the format: `.img`, `.qcow2`, `.vdi`, `.vmdk`, raw for any
+  other. The command line takes `-f` when the name does not say it. QEMU never
+  guesses: a guest could make its raw disk look like another format.
+
+The machine is QEMU's, not Studio's: it goes on when Studio is closed. Turn it
+off from inside; closing its window is pulling the plug. QEMU locks the image
+it has open, so starting it twice is refused.
+
 ## Events
 
 With `--json` the CLI prints one object per line, those the window receives:
@@ -39,7 +60,16 @@ With `--json` the CLI prints one object per line, those the window receives:
 {"event": "done", "image": "/path/xfce.img", "edition": "xfce-full", "kernel": {...}}
 ```
 
+`start` prints one, once the machine is up:
+
+```
+{"event": "started", "image": "/path/xfce.img", "format": "raw", "kvm": true}
+```
+
 ## Limits
 
 x86-64 with a BIOS (no UEFI yet). virtio disks are fast; IDE works slowly.
 Images are made here: there are no published ones to download yet.
+Studio starts them in QEMU only: for VirtualBox or VMware, make a VDI or a VMDK
+and give it to a machine of theirs. The machine shares no clipboard with this
+computer, and has no sound.

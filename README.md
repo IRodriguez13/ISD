@@ -83,6 +83,7 @@ make studio                         # a window with the catalog (PyQt6 or PyQt5)
 python3 -m studio.cli list          # the same from a terminal
 python3 -m studio.cli create xfce-full -o xfce.img
 python3 -m studio.cli create none -f qcow2 -k ~/my/kernel-x64.iso
+python3 -m studio.cli start xfce.img  # in a QEMU window
 ```
 
 The window speaks English and Spanish: it starts in the language of the system,
@@ -90,8 +91,9 @@ and the menu at its top right changes it at once and remembers it.
 
 You choose an edition (Debian with Xfce, MATE, LXQt or LXDE, or without a
 desktop) and get one disk file with GRUB, the IR0 kernel and the whole system.
-It starts by itself, with no ISO beside it: give it to the machine as a virtio
-disk. The first start asks for a user name and a password. See
+It starts by itself, with no ISO beside it: Studio starts it in QEMU, from the
+window too, and any other machine takes it as a virtio disk. The first start
+asks for a user name and a password. See
 [studio/README.md](studio/README.md).
 
 ## What a build gives

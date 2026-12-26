@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""ISD Studio: pick an edition by its picture, get a bootable disk image.
+"""ISD Studio: pick an edition by its picture, get a bootable disk image and
+start it.
 
-It shows; studio/engine.py does the work, as for the command line.
+It shows; engine.py and machine.py do the work, as for the command line.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ except ImportError:
     except ImportError:
         sys.exit("✗ ISD Studio needs PyQt6 or PyQt5 (Debian, Ubuntu: apt install python3-pyqt6)")
 
-from . import catalog, engine, kernel
+from . import catalog, engine, kernel, machine
 
 PICTURE_W, PICTURE_H = 272, 170
 COLUMNS = 3                 # as the window opens; then what fits
@@ -89,6 +90,20 @@ SPANISH = {
     "Cancel": "Cancelar",
     "Details": "Detalles",
     "Show in folder": "Ver en la carpeta",
+    "Start it": "Arrancarla",
+    "Start an image…": "Arrancar una imagen…",
+    "Disk images": "Imágenes de disco",
+    "Starting {0}": "Arrancando {0}",
+    "{0} is running in its own window, and goes on if you close this one.":
+        "{0} está andando en su propia ventana, y sigue si cerrás ésta.",
+    "{0} is running in its own window, slowly: KVM cannot be used here.":
+        "{0} está andando en su propia ventana, lento: acá no se puede usar KVM.",
+    "starting an image needs QEMU: sudo apt install {0}":
+        "para arrancar una imagen hace falta QEMU: sudo apt install {0}",
+    "{0} is not a disk image in {1} format": "{0} no es una imagen de disco en formato {1}",
+    "{0} is in use: another machine has it": "{0} está en uso: la tiene otra máquina",
+    "QEMU did not start: {0}": "QEMU no arrancó: {0}",
+    "QEMU did not start in {0} seconds": "QEMU no arrancó en {0} segundos",
     "Ready: {0}": "Lista: {0}",
     "Cancelled.": "Cancelado.",
     "Choose a kernel first.": "Primero elegí un kernel.",
@@ -191,6 +206,25 @@ class Work(QThread):
             self.failed.emit("{0}", (str(e),))
 
 
+class Launch(QThread):
+    """Starts an image; it ends when the machine is up, or could not be."""
+
+    started_image = pyqtSignal(dict)    # not "started": that is QThread's
+    failed = pyqtSignal(str, tuple)
+
+    def __init__(self, parent: QWidget, image: Path) -> None:
+        super().__init__(parent)
+        self.image = image
+
+    def run(self) -> None:
+        try:
+            self.started_image.emit(machine.start(self.image))
+        except engine.EngineError as e:
+            self.failed.emit(e.text, e.values)
+        except Exception as e:  # noqa: BLE001 - whatever it is, the window says it
+            self.failed.emit("{0}", (str(e),))
+
+
 class Card(QPushButton):
     """One edition: its picture, its name and what it is."""
 
@@ -243,6 +277,7 @@ class Window(QWidget):
         self.setWindowTitle("ISD Studio")
         self.work: Work | None = None
         self.made: Path | None = None
+        self.launching: Launch | None = None
         self.named = False      # the user chose the file's name
         self.spoken: list[Callable[[], None]] = []      # what puts each text in its place
         self.more = ""
@@ -260,6 +295,9 @@ class Window(QWidget):
         self.say(self.language.setToolTip, "Language")
         title = QHBoxLayout()
         title.addWidget(larger(self.label("Choose your system"), 8), 1)
+        self.start_other = self.button("Start an image…")
+        self.start_other.clicked.connect(self.browse_image)
+        title.addWidget(self.start_other)
         title.addWidget(self.language)
         layout = QVBoxLayout(self)
         layout.addLayout(title)
@@ -402,6 +440,8 @@ class Window(QWidget):
         self.bar.setTextVisible(False)
         self.show_folder = self.button("Show in folder")
         self.show_folder.clicked.connect(self.open_folder)
+        self.start_made = self.button("Start it")
+        self.start_made.clicked.connect(self.launch_made)
         self.details = self.button("Details")
         self.details.setCheckable(True)
         self.cancel = self.button("Cancel")
@@ -412,7 +452,7 @@ class Window(QWidget):
         row = QHBoxLayout()
         row.addWidget(self.step, 2)
         row.addWidget(self.bar, 1)
-        for button in (self.show_folder, self.details, self.cancel, self.make):
+        for button in (self.start_made, self.show_folder, self.details, self.cancel, self.make):
             row.addWidget(button)
         return row
 
@@ -437,7 +477,11 @@ class Window(QWidget):
         self.bar.setVisible(busy)
         self.cancel.setVisible(busy)
         self.make.setVisible(not busy)
-        self.show_folder.setVisible(not busy and self.made is not None)
+        for button in (self.show_folder, self.start_made):
+            button.setVisible(not busy and self.made is not None)
+        self.start_other.setEnabled(not busy and self.launching is None)
+        for button in (self.start_made, self.make):
+            button.setEnabled(self.launching is None)
         self.details.setVisible(busy or not self.log.document().isEmpty())
         if not self.named:
             self.output.setText(str(self.suggested(Path.home())))
@@ -515,6 +559,39 @@ class Window(QWidget):
         self.work.start()
         self.refresh()
 
+    def launch_made(self) -> None:
+        self.launch(self.made)
+
+    def browse_image(self) -> None:
+        folder = self.made.parent if self.made is not None else Path.home()
+        names = " ".join("*" + suffix for suffix in engine.FORMATS.values())
+        path, _ = QFileDialog.getOpenFileName(self, tr("Start an image…"), str(folder),
+                                              tr("Disk images") + f" ({names})")
+        if path:
+            self.launch(Path(path))
+
+    def launch(self, image: Path) -> None:
+        self.status("Starting {0}", image, more="…")
+        self.launching = Launch(self, image)
+        self.launching.started_image.connect(self.on_launched)
+        self.launching.failed.connect(self.on_launch_failed)
+        self.launching.finished.connect(self.on_launch_finished)
+        self.launching.start()
+        self.refresh()
+
+    def on_launched(self, event: dict) -> None:
+        self.status("{0} is running in its own window, and goes on if you close this one."
+                    if event["kvm"] else
+                    "{0} is running in its own window, slowly: KVM cannot be used here.",
+                    event["image"])
+
+    def on_launch_failed(self, why: str, values: tuple) -> None:
+        self.status(why, *values)
+
+    def on_launch_finished(self) -> None:
+        self.launching = None
+        self.refresh()
+
     def stop(self) -> None:
         if self.work is not None:
             self.cancel.setEnabled(False)
@@ -567,6 +644,9 @@ class Window(QWidget):
         if self.work is not None:
             self.work.engine.cancel()
             self.work.wait()
+        # A machine that is up is not of this window; one half started is waited for.
+        if self.launching is not None:
+            self.launching.wait()
         event.accept()
 
 
