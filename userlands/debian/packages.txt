@@ -3,6 +3,8 @@
 sysvinit-core
 sysv-rc
 initscripts
+# What checkroot and checkfs keep their output with.
+logsave
 ifupdown
 dhcpcd-base
 iproute2
