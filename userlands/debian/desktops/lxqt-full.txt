@@ -2,3 +2,5 @@
 # Debian's LXQt desktop as its installer sets it up (tasksel): the task and
 # what it recommends.
 task-lxqt-desktop
+# The clipboard shared with the host, through a virtio-serial port (QEMU).
+spice-vdagent

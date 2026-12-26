@@ -8,3 +8,5 @@ x11-xserver-utils
 dbus-x11
 mate-desktop-environment-core
 mate-terminal
+# The clipboard shared with the host, through a virtio-serial port (QEMU).
+spice-vdagent

@@ -3,3 +3,5 @@
 # LightDM, the panel applets, the theme and wallpaper, Firefox ESR and the
 # rest task-xfce-desktop recommends.
 task-xfce-desktop
+# The clipboard shared with the host, through a virtio-serial port (QEMU).
+spice-vdagent
