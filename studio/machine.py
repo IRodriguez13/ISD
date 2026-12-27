@@ -2,7 +2,8 @@
 """Start an image in QEMU, with devices IR0 has drivers for.
 
 The machine is not part of Studio: QEMU goes to the background once it is up,
-with a window of its own, and stays when Studio is closed.
+with a window of its own, and stays when Studio is closed. So does the process
+that shares the clipboard with it.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from . import clipboard
 from .engine import FORMATS, EngineError
 
 QEMU = "qemu-system-x86_64"
@@ -90,15 +92,19 @@ def start(image: Path, fmt: str | None = None) -> dict:
     if not shutil.which(QEMU):
         raise EngineError("starting an image needs QEMU: sudo apt install {0}", PACKAGE)
     kvm = has_kvm()
+    shared, end, why_not = clipboard.share()
     # With -daemonize it returns when the machine runs, or fails and says why.
     # A file, not a pipe: a pipe would wait for the one in the background too.
     with tempfile.TemporaryFile("w+", errors="replace") as said:
         try:
-            code = subprocess.run(command(image, fmt, kvm), stdin=subprocess.DEVNULL,
-                                  stdout=said, stderr=said, timeout=START_TIMEOUT,
-                                  check=False).returncode
+            code = subprocess.run(command(image, fmt, kvm) + shared, stdin=subprocess.DEVNULL,
+                                  stdout=said, stderr=said, timeout=START_TIMEOUT, check=False,
+                                  pass_fds=[end.fileno()] if end else []).returncode
         except subprocess.TimeoutExpired as e:
             raise EngineError("QEMU did not start in {0} seconds", START_TIMEOUT) from e
+        finally:
+            if end:         # QEMU has its own; when that closes, the bridge ends
+                end.close()
         said.seek(0)
         why = said.read().strip()
     if code != 0:
@@ -106,4 +112,5 @@ def start(image: Path, fmt: str | None = None) -> dict:
         if re.search(r'Failed to get .*"write" lock', why):
             raise EngineError("{0} is in use: another machine has it", image)
         raise EngineError("QEMU did not start: {0}", why or code)
-    return {"event": "started", "image": str(image), "format": fmt, "kvm": kvm}
+    return {"event": "started", "image": str(image), "format": fmt, "kvm": kvm,
+            "clipboard": not why_not, "why_no_clipboard": why_not}

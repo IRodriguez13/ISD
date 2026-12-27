@@ -10,6 +10,7 @@ running.
 | `bootdisk.py` | The disk: MBR, GRUB, one ext2 partition, the kernel in `/boot`. No root needed. |
 | `engine.py` | `Engine.create()`, the whole operation, with its events. |
 | `machine.py` | `start()`: an image in a QEMU window. |
+| `clipboard.py` | The text of the clipboard, shared with that machine. |
 | `cli.py`, `gui.py` | Two faces of the engine and the machine. Neither decides anything. |
 
 ## Kernels
@@ -41,6 +42,10 @@ just made and `Start an image…` for any other. It needs `qemu-system-x86`.
 - A virtio disk, QEMU's standard VGA (1280x800), a virtio tablet (the pointer is
   not grabbed) and an rtl8139 card on QEMU's user network: it reaches the
   Internet, and nothing reaches it.
+- The text of the clipboard, both ways, with a desktop image (`spice-vdagent`
+  is in it). It needs PyQt, as the window does, and an X display: Xwayland
+  gives a Wayland session one. Without them the machine starts all the same,
+  and Studio says once that text cannot be copied to it or from it.
 - The name decides the format: `.img`, `.qcow2`, `.vdi`, `.vmdk`, raw for any
   other. The command line takes `-f` when the name does not say it. QEMU never
   guesses: a guest could make its raw disk look like another format.
@@ -63,7 +68,8 @@ With `--json` the CLI prints one object per line, those the window receives:
 `start` prints one, once the machine is up:
 
 ```
-{"event": "started", "image": "/path/xfce.img", "format": "raw", "kvm": true}
+{"event": "started", "image": "/path/xfce.img", "format": "raw", "kvm": true,
+ "clipboard": true, "why_no_clipboard": ""}
 ```
 
 ## Limits
@@ -71,5 +77,5 @@ With `--json` the CLI prints one object per line, those the window receives:
 x86-64 with a BIOS (no UEFI yet). virtio disks are fast; IDE works slowly.
 Images are made here: there are no published ones to download yet.
 Studio starts them in QEMU only: for VirtualBox or VMware, make a VDI or a VMDK
-and give it to a machine of theirs. The machine shares no clipboard with this
-computer, and has no sound.
+and give it to a machine of theirs. The machine has no sound. Pictures and
+files are not copied with the clipboard, only text.

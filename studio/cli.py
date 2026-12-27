@@ -61,6 +61,9 @@ def main() -> int:
             print(f"✓ {started['image']} is running in its own window")
             if not started["kvm"]:
                 print("! KVM cannot be used here: it will be slow", file=sys.stderr)
+            if not started["clipboard"]:
+                print("! text cannot be copied to it or from it: " + started["why_no_clipboard"],
+                      file=sys.stderr)
         return 0
 
     def report(event: dict) -> None:

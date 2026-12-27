@@ -98,6 +98,8 @@ SPANISH = {
         "{0} está andando en su propia ventana, y sigue si cerrás ésta.",
     "{0} is running in its own window, slowly: KVM cannot be used here.":
         "{0} está andando en su propia ventana, lento: acá no se puede usar KVM.",
+    " Text cannot be copied to it or from it: that needs an X display.":
+        " No se puede copiar texto hacia ella ni desde ella: para eso hace falta una pantalla X.",
     "starting an image needs QEMU: sudo apt install {0}":
         "para arrancar una imagen hace falta QEMU: sudo apt install {0}",
     "{0} is not a disk image in {1} format": "{0} no es una imagen de disco en formato {1}",
@@ -334,7 +336,7 @@ class Window(QWidget):
     def status(self, text: str, *args: object, more: str = "") -> None:
         self.said = (text, *args)
         self.more = more
-        self.step.setText(tr(text, *args) + more)
+        self.step.setText(tr(text, *args) + tr(more))
 
     def language_changed(self) -> None:
         global language
@@ -583,7 +585,8 @@ class Window(QWidget):
         self.status("{0} is running in its own window, and goes on if you close this one."
                     if event["kvm"] else
                     "{0} is running in its own window, slowly: KVM cannot be used here.",
-                    event["image"])
+                    event["image"], more="" if event["clipboard"] else
+                    " Text cannot be copied to it or from it: that needs an X display.")
 
     def on_launch_failed(self, why: str, values: tuple) -> None:
         self.status(why, *values)
