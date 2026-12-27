@@ -277,7 +277,7 @@ class Studio(Case):
             self.assertIsNone(w.work, why)
             self.assertIn(gui.tr(why).split("{0}")[-1], w.step.text())
         self.assertEqual((self.out / "old.img").read_text(), "x")
-        self.patch(gui.engine, "missing_tools", lambda fmt: [("mmdebstrap", "mmdebstrap")])
+        self.patch(gui.engine, "missing_tools", lambda *args: [("mmdebstrap", "mmdebstrap")])
         self.click(w.make)
         self.assertIsNone(w.work)
         self.assertIn("apt install mmdebstrap", self.asked[-1])

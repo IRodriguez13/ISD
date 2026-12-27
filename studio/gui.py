@@ -125,6 +125,16 @@ SPANISH = {
     "there is no stable IR0 kernel yet: use the development one":
         "todavía no hay un kernel estable de IR0: usá el de desarrollo",
     "missing: {0}": "faltan: {0}",
+    "missing: {0}. Install them with: sudo apt install {1}":
+        "faltan: {0}. Instalalos con: sudo apt install {1}",
+    "missing: {0}. The kernel build needs Rust nightly: https://rustup.rs":
+        "faltan: {0}. Para compilar el kernel hace falta Rust nightly: https://rustup.rs",
+    "missing: {0}. Install them with: sudo apt install {1}. "
+    "The kernel build also needs Rust nightly: https://rustup.rs":
+        "faltan: {0}. Instalalos con: sudo apt install {1}. "
+        "Para compilar el kernel también hace falta Rust nightly: https://rustup.rs",
+    "making an image needs user namespaces":
+        "para crear una imagen hacen falta los espacios de nombres de usuario",
     "{0} failed ({1})": "{0} falló ({1}); los detalles dicen por qué",
     "{0} does not exist": "{0} no existe",
     "{0} is not a kernel: it is neither an ELF file nor an ISO with one":
@@ -528,12 +538,10 @@ class Window(QWidget):
                 self.kernel_path.setFocus()
                 return
         fmt = self.format.currentData()
-        missing = engine.missing_tools(fmt)
-        if missing:
-            packages = " ".join(dict.fromkeys(p for _, p in missing))
-            QMessageBox.information(self, tr("Missing tools"), tr(
-                "This computer lacks what makes the images. Install it with:\n\n{0}",
-                f"sudo apt install {packages}"))
+        try:
+            engine.check_dependencies(fmt, choice)
+        except engine.EngineError as e:
+            QMessageBox.information(self, tr("Missing tools"), tr(e.text, *e.values))
             return
         name = self.output.text().strip()
         if not name:

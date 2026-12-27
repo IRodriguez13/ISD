@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -20,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 os.environ["QT_QPA_PLATFORM"] = "offscreen"     # never the clipboard of who runs this
 
 from studio import ROOT, bootdisk, catalog, clipboard, engine, kernel, machine  # noqa: E402
+
+shutil_which = shutil.which
 
 MISSING = engine.missing_tools("qcow2")
 
@@ -112,6 +115,40 @@ class Studio(Case):
             self.assertTrue(found[name].available, name)
             self.assertTrue(found[name].summary, name)
         self.assertFalse(found["gnome"].available)
+
+    def test_missing_tools(self) -> None:
+        """A missing dependency is named, with the package, before any work."""
+        real = engine.which
+        self.addCleanup(lambda: setattr(engine, "which", real))
+
+        def hide(*gone: str):
+            engine.which = lambda tool: None if tool in gone else real(tool)
+
+        hide("mmdebstrap", "unshare")
+        with self.assertRaises(engine.EngineError) as caught:
+            self.create("none", str(self.dir / "kernel"))
+        self.assertIn("mmdebstrap", str(caught.exception))
+        self.assertIn("unshare", str(caught.exception))
+        self.assertIn("sudo apt install mmdebstrap util-linux", str(caught.exception))
+        self.assertEqual(list(self.dir.glob("out/*")), [])
+
+        hide("qemu-img")
+        with self.assertRaisesRegex(engine.EngineError, "qemu-img"):
+            engine.check_dependencies("qcow2", str(self.dir / "kernel"))
+        engine.check_dependencies("raw", str(fake_kernel(self.dir / "kernel")))
+
+        iso = self.dir / "kernel.iso"
+        iso.write_bytes(bytes(0x8001) + b"CD001")
+        hide("xorriso")
+        with self.assertRaisesRegex(engine.EngineError, "xorriso"):
+            engine.check_dependencies("raw", str(iso))
+
+        hide()
+        namespaces = engine.user_namespaces
+        self.addCleanup(lambda: setattr(engine, "user_namespaces", namespaces))
+        engine.user_namespaces = lambda: False
+        with self.assertRaisesRegex(engine.EngineError, "user namespaces"):
+            self.create("none", str(self.dir / "kernel"))
 
     @unittest.skipIf(MISSING, "tools missing")
     def test_refusals(self) -> None:
@@ -305,6 +342,28 @@ class Start(Case):
         code, _, err = self.cli("start", str(image), "-f", "vdi")
         self.assertEqual(code, 1)
         self.assertIn("needs QEMU", err)
+
+    def test_qemu_script(self) -> None:
+        """The image starts with QEMU alone, and says so when QEMU is not there."""
+        script = ROOT / "scripts" / "run-qemu-image.sh"
+        image = self.disk("my disk,x.img")
+        said = self.fake_qemu()
+        run = subprocess.run([str(script), str(image)], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, check=False)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        argv = said.read_text()
+        self.assertIn(f"file={str(image).replace(',', ',,')},format=raw,if=virtio", argv)
+        self.assertIn("-display\ngtk\n", argv)
+        bare = self.dir / "no-qemu"
+        bare.mkdir()
+        for tool in ("bash", "dirname", "basename", "uname", "nproc", "awk"):
+            (bare / tool).symlink_to(shutil_which(tool))
+        run = subprocess.run([str(script), str(image)], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, check=False,
+                             env={**os.environ, "PATH": str(bare)})
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("sudo apt install qemu-system-x86", run.stderr)
+        self.assertNotIn("Traceback", run.stderr)
 
 
 def guest_says(kind: int, body: bytes, chunk: int = 2048) -> bytes:

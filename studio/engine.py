@@ -27,10 +27,20 @@ ARCH = "x86_64"
 FORMATS = {"raw": ".img", "qcow2": ".qcow2", "vdi": ".vdi", "vmdk": ".vmdk"}
 BASES = ROOT / "out" / ARCH / "editions"
 
-# Tool, and the Debian package that has it.
-TOOLS = (("mmdebstrap", "mmdebstrap"), ("mkfs.ext2", "e2fsprogs"), ("debugfs", "e2fsprogs"),
-         ("grub-mkimage", "grub-common"))
+# Tool, and the Debian package that has it. An empty package is not apt's:
+# the kernel's Rust comes from rustup.
+TOOLS = (("mmdebstrap", "mmdebstrap"), ("unshare", "util-linux"),
+         ("newuidmap", "uidmap"), ("newgidmap", "uidmap"),
+         ("mkfs.ext2", "e2fsprogs"), ("debugfs", "e2fsprogs"),
+         ("grub-mkimage", "grub-common"), ("tar", "tar"),
+         ("truncate", "coreutils"), ("dd", "coreutils"), ("mkswap", "util-linux"))
+KERNEL_FETCH = (("git", "git"),)
+KERNEL_BUILD = (("make", "make"), ("gcc", "build-essential"), ("ld", "binutils"),
+                ("nasm", "nasm"), ("objdump", "binutils"), ("python3", "python3"),
+                ("grub-mkrescue", "grub-pc-bin"), ("xorriso", "xorriso"),
+                ("cargo", ""), ("rustc", ""))
 SBIN = "/usr/sbin:/sbin"
+CARGO_BIN = Path.home() / ".cargo" / "bin"
 
 # What the Debian builder prints, and the step it means.
 BUILD_STEPS = (
@@ -86,9 +96,12 @@ class Engine:
     def _run(self, argv: list[str], steps=(), env: dict[str, str] | None = None) -> None:
         """Run argv with its output as log events; a line may start a step."""
         self.report({"event": "log", "text": "$ " + " ".join(argv)})
-        self.child = subprocess.Popen(argv, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                      text=True, errors="replace", start_new_session=True)
+        try:
+            self.child = subprocess.Popen(argv, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                          text=True, errors="replace", start_new_session=True)
+        except FileNotFoundError:
+            raise EngineError(*missing_message([(Path(argv[0]).name, package_of(Path(argv[0]).name))]))
         if self.cancelled:      # cancel() may have come before there was a child
             self.cancel()
         for line in self.child.stdout:
@@ -117,6 +130,7 @@ class Engine:
         stamp.unlink(missing_ok=True)
         # An account made at build time is for tests, never for these.
         env = {k: v for k, v in os.environ.items() if k not in ("DEBIAN_USER", "DEBIAN_PASSWORD")}
+        env["PATH"] = tool_path()
         try:
             self._run([str(USERLAND / "build.sh"), ARCH, edition.name, str(base)], BUILD_STEPS, env)
         finally:
@@ -134,9 +148,10 @@ class Engine:
                 self._step("kernel-check")
                 return kernel.custom(path, work)
             path = kernel.IR0_ROOT / kernel.PRODUCT
+            env = dict(os.environ, PATH=tool_path())
             for step, argv in kernel.development_steps():
                 self._step(step)
-                self._run(argv)
+                self._run(argv, env=env)
             self._step("kernel-check")
             return kernel.development(work)
         except kernel.KernelError as e:
@@ -148,9 +163,7 @@ class Engine:
         if not edition.available:
             raise EngineError("{0} is not available yet", edition.title)
         check_output(out)
-        missing = missing_tools(fmt)
-        if missing:
-            raise EngineError("missing: {0}", ", ".join(t for t, _ in missing))
+        check_dependencies(fmt, choice)
         part = out.with_name(out.name + ".part")
         raw = part if fmt == "raw" else out.with_name(out.name + ".raw.part")
         with tempfile.TemporaryDirectory(prefix="isd-studio-") as tmp:
@@ -211,12 +224,85 @@ def base_inputs(edition: Edition) -> str:
     return digest.hexdigest()
 
 
-def missing_tools(fmt: str = "raw") -> list[tuple[str, str]]:
-    """The (tool, Debian package) pairs this computer lacks."""
-    path = os.environ.get("PATH", "") + ":" + SBIN
-    os.environ["PATH"] = path if SBIN not in os.environ.get("PATH", "") else os.environ["PATH"]
+def tool_path() -> str:
+    """PATH, with the places these tools are installed even when a login left them out."""
+    parts = [p for p in os.environ.get("PATH", "").split(":") if p]
+    for extra in (*SBIN.split(":"), str(CARGO_BIN)):
+        if extra not in parts:
+            parts.append(extra)
+    return ":".join(parts)
+
+
+def which(tool: str) -> str | None:
+    return shutil.which(tool, path=tool_path())
+
+
+def package_of(tool: str) -> str:
+    for name, package in (*TOOLS, *KERNEL_FETCH, *KERNEL_BUILD, ("qemu-img", "qemu-utils"),
+                          ("xorriso", "xorriso"), ("GRUB for BIOS", "grub-pc-bin")):
+        if name == tool:
+            return package
+    return tool
+
+
+def _iso(choice: str) -> bool:
+    path = Path(choice)
+    if choice in (kernel.STABLE, kernel.DEVELOPMENT) or not path.is_file():
+        return path.suffix.lower() == ".iso"
+    with path.open("rb") as f:
+        f.seek(0x8001)
+        return f.read(5) == b"CD001"
+
+
+def missing_tools(fmt: str = "raw", choice: str = kernel.DEVELOPMENT) -> list[tuple[str, str]]:
+    """The (tool, package) pairs this computer lacks to make an image."""
     need = list(TOOLS) + ([("qemu-img", "qemu-utils")] if fmt != "raw" else [])
-    missing = [(t, p) for t, p in need if not shutil.which(t)]
-    if not (bootdisk.GRUB_DIR / "boot.img").is_file():
+    if choice == kernel.DEVELOPMENT:
+        steps = {step for step, _ in kernel.development_steps()}
+        if "kernel-get" in steps:
+            need += list(KERNEL_FETCH)
+        if "kernel-build" in steps:
+            need += list(KERNEL_BUILD)
+    elif _iso(choice):
+        need.append(("xorriso", "xorriso"))
+    missing = [(t, p) for t, p in need if not which(t)]
+    if not (bootdisk.GRUB_DIR / "boot.img").is_file() or any(
+            not (bootdisk.GRUB_DIR / f"{mod}.mod").is_file() for mod in bootdisk.GRUB_MODULES):
         missing.append(("GRUB for BIOS", "grub-pc-bin"))
     return missing
+
+
+def missing_message(missing: list[tuple[str, str]]) -> tuple:
+    """The EngineError arguments for the tools this computer lacks."""
+    names = ", ".join(t for t, _ in missing)
+    packages = " ".join(dict.fromkeys(p for _, p in missing if p))
+    rust = any(not p for _, p in missing)
+    if packages and rust:
+        return ("missing: {0}. Install them with: sudo apt install {1}. "
+                "The kernel build also needs Rust nightly: https://rustup.rs", names, packages)
+    if rust:
+        return ("missing: {0}. The kernel build needs Rust nightly: https://rustup.rs", names)
+    return ("missing: {0}. Install them with: sudo apt install {1}", names, packages)
+
+
+def user_namespaces() -> bool:
+    """Whether mmdebstrap can become root of a user namespace."""
+    if not which("unshare"):
+        return False
+    try:
+        done = subprocess.run([which("unshare"), "--map-auto", "--map-root-user", "true"],
+                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
+
+
+def check_dependencies(fmt: str = "raw", choice: str = kernel.DEVELOPMENT) -> None:
+    """Raise EngineError before any work if this computer cannot make the image."""
+    os.environ["PATH"] = tool_path()
+    missing = missing_tools(fmt, choice)
+    if missing:
+        raise EngineError(*missing_message(missing))
+    if not user_namespaces():
+        raise EngineError("making an image needs user namespaces")

@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import catalog, engine, kernel, machine
+from . import ROOT, catalog, engine, kernel, machine
 
 STEPS = {
     "index": "reading Debian's package index", "base-get": "downloading the base system",
@@ -75,6 +75,7 @@ def main() -> int:
             print("    " + event["text"], flush=True)
         elif event["event"] == "done":
             print(f"✓ {event['image']}")
+            print(f"  {ROOT / 'scripts' / 'run-qemu-image.sh'} {event['image']}")
 
     try:
         edition = catalog.edition(args.edition)

@@ -12,6 +12,7 @@ running.
 | `machine.py` | `start()`: an image in a QEMU window. |
 | `clipboard.py` | The text of the clipboard, shared with that machine. |
 | `cli.py`, `gui.py` | Two faces of the engine and the machine. Neither decides anything. |
+| `../scripts/run-qemu-image.sh` | The image in QEMU, with no Studio. |
 
 ## Kernels
 
@@ -31,10 +32,21 @@ The system of an edition is kept in `out/x86_64/editions` and never started, so
 each image begins from a clean one: the second image of an edition is a copy.
 A change in the package lists, the overlay or the builder makes it anew.
 
+## What this computer needs
+
+Making an image needs `mmdebstrap`, `unshare`, `uidmap`, `e2fsprogs`,
+`grub-common`, `grub-pc-bin`, `tar` and `coreutils`, and user namespaces.
+A format other than raw also needs `qemu-img`. The development kernel, when
+it is not already built, also needs `git`, `make`, a compiler, `nasm`,
+`grub-mkrescue`, `xorriso` and Rust nightly. Studio names what is missing
+and the `apt` line that installs it, before it starts.
+
 ## Starting an image
 
-`python3 -m studio.cli start <image>`, or in the window `Start it` for the one
-just made and `Start an image…` for any other. It needs `qemu-system-x86`.
+`scripts/run-qemu-image.sh <image>` starts it with QEMU only. The same image
+also starts with `python3 -m studio.cli start <image>`, or in the window with
+`Start it` for the one just made and `Start an image…` for any other. Those
+two need `qemu-system-x86`, and share the clipboard when they can.
 
 - KVM when `/dev/kvm` can be used, emulation when not: slow, and it says so.
 - 4 GiB and 4 CPUs, as `make run` gives a desktop; never more than half of this
