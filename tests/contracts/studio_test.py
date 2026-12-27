@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import struct
 import subprocess
 import sys
@@ -16,8 +17,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+os.environ["QT_QPA_PLATFORM"] = "offscreen"     # never the clipboard of who runs this
 
-from studio import ROOT, bootdisk, catalog, engine, kernel, machine  # noqa: E402
+from studio import ROOT, bootdisk, catalog, clipboard, engine, kernel, machine  # noqa: E402
 
 MISSING = engine.missing_tools("qcow2")
 
@@ -33,6 +35,8 @@ def fake_kernel(path: Path, machine: int = kernel.EM_X86_64, magic: bytes = kern
 
 FAKE_QEMU = """#!/bin/sh
 for a in "$@"; do printf '%s\\n' "$a"; done > "$0.argv"
+fd=$(sed -n 's/^socket,id=clipboard,fd=//p' "$0.argv")
+[ -z "$fd" ] || [ -S "/proc/$$/fd/$fd" ] || echo "fd $fd is not a socket" >> "$0.argv"
 cat "$0.says" >&2 2>/dev/null
 exit "$(cat "$0.code")"
 """
@@ -192,7 +196,30 @@ class Start(Case):
                          ["file=" + str(image).replace(",", "\0"), "format=raw", "if=virtio"])
         self.assertIn("-daemonize", argv)       # it outlives Studio
         self.assertEqual(self.after(argv, "-vga"), ["std"])
-        self.assertEqual(self.after(argv, "-device"), ["virtio-tablet-pci", "rtl8139,netdev=net0"])
+        self.assertEqual(self.after(argv, "-device")[:2], ["virtio-tablet-pci", "rtl8139,netdev=net0"])
+
+    @unittest.skipIf(clipboard.QGuiApplication is None, "no PyQt")
+    def test_clipboard(self) -> None:
+        argv = self.start(self.disk())
+        self.assertEqual(self.after(argv, "-device")[2:], [
+            "virtio-serial-pci", "virtserialport,chardev=clipboard,name=com.redhat.spice.0"])
+        self.assertRegex(self.after(argv, "-chardev")[0], r"^socket,id=clipboard,fd=\d+$")
+        self.assertRegex(argv[-1], "^virtserialport")   # QEMU got the socket
+        self.assertTrue(machine.start(self.disk())["clipboard"])
+
+    def test_no_clipboard(self) -> None:
+        # No X display: the machine starts all the same, and the user is told once.
+        said = self.fake_qemu()
+        display = {name: os.environ.pop(name, None) for name in ("DISPLAY", "QT_QPA_PLATFORM")}
+        self.addCleanup(lambda: os.environ.update({n: v for n, v in display.items() if v is not None}))
+        image = self.disk()
+        event = machine.start(image)
+        self.assertFalse(event["clipboard"])
+        self.assertNotIn("-chardev", said.read_text())
+        code, out, err = self.cli("start", str(image))
+        self.assertEqual((code, err.count("text cannot be copied")), (0, 1))
+        self.assertIn("is running", out)
+        self.assertIn(event["why_no_clipboard"], err)
 
     def test_formats(self) -> None:
         for fmt, suffix in engine.FORMATS.items():
@@ -278,6 +305,113 @@ class Start(Case):
         code, _, err = self.cli("start", str(image), "-f", "vdi")
         self.assertEqual(code, 1)
         self.assertIn("needs QEMU", err)
+
+
+def guest_says(kind: int, body: bytes, chunk: int = 2048) -> bytes:
+    """A message as spice-vdagentd sends it."""
+    data = struct.pack("<IIQI", 1, kind, 0, len(body)) + body
+    parts = [data[at:at + chunk] for at in range(0, len(data), chunk)]
+    return b"".join(struct.pack("<II", 1, len(part)) + part for part in parts)
+
+
+def guest_hears(data: bytes) -> list[tuple[int, bytes]]:
+    """The (type, body) of each message in @data."""
+    stream, messages = b"", []
+    while data:
+        port, size = struct.unpack_from("<II", data)
+        assert port == 1 and size <= 2048 and len(data) >= 8 + size
+        stream, data = stream + data[8:8 + size], data[8 + size:]
+    while stream:
+        protocol, kind, _, size = struct.unpack_from("<IIQI", stream)
+        assert protocol == 1 and len(stream) >= 20 + size
+        messages.append((kind, stream[20:20 + size]))
+        stream = stream[20 + size:]
+    return messages
+
+
+# As spice-vdagentd says them: capabilities (it asks for ours), then of the
+# clipboard, not the middle button's selection, the word 1 for UTF-8 text.
+HELLO = guest_says(6, struct.pack("<II", 1, 0x387ff))
+GRAB, REQUEST = guest_says(7, struct.pack("<III", 0, 9, 1)), guest_says(8, struct.pack("<II", 0, 1))
+TEXT = "año, pingüino, €\nsegunda línea\n\tテ 🐧\n"
+
+
+class Clipboard(unittest.TestCase):
+    """The host's end of spice-vdagent's protocol, with no Qt and no machine."""
+
+    def setUp(self) -> None:
+        self.sent, self.copied, self.host = bytearray(), [], ""
+        self.agent = clipboard.Agent(self.sent.extend, lambda: self.host, self.copied.append)
+
+    def heard(self) -> list[tuple[int, bytes]]:
+        data = bytes(self.sent)
+        self.sent.clear()
+        return guest_hears(data)
+
+    def test_guest_copies(self) -> None:
+        self.agent.feed(HELLO)
+        self.assertEqual(self.heard(), [(6, struct.pack("<II", 0, 0x60)), (14, struct.pack("<i", 16 << 20))])
+        for text in (TEXT, TEXT * 5000):
+            self.agent.feed(GRAB)
+            self.assertEqual(self.heard(), [(8, struct.pack("<II", 0, 1))])
+            data = guest_says(4, struct.pack("<II", 0, 1) + text.encode())
+            for at in range(0, len(data), 777):         # however the bytes come
+                self.agent.feed(data[at:at + 777])
+            self.assertEqual(self.copied.pop(), text)
+        for byte in GRAB:
+            self.agent.feed(bytes([byte]))
+        self.assertEqual(len(self.heard()), 1)
+        # The host copied something meanwhile: that is the newer one.
+        self.agent.host_copied(True)
+        self.agent.feed(guest_says(4, struct.pack("<II", 0, 1) + b"old"))
+        self.assertEqual(self.copied, [])
+
+    def test_host_copies(self) -> None:
+        # Copied before the guest's session was up: it is told when it comes.
+        self.host = TEXT
+        self.agent.host_copied(True)
+        self.assertEqual(self.heard(), [])
+        self.agent.feed(HELLO)
+        self.assertEqual(self.heard()[2:], [(7, struct.pack("<II", 0, 1))])
+        for self.host in (TEXT, TEXT * 5000):
+            self.agent.host_copied(True)
+            self.agent.feed(REQUEST)
+            self.assertEqual(self.heard(), [(7, struct.pack("<II", 0, 1)),
+                                            (4, struct.pack("<II", 0, 1) + self.host.encode())])
+        self.agent.host_copied(False)       # a picture: nothing for the guest
+        self.assertEqual(self.heard(), [(9, struct.pack("<I", 0))])
+
+    def test_not_text(self) -> None:
+        self.agent.feed(HELLO)
+        self.heard()
+        for silent in (guest_says(7, struct.pack("<II", 1, 1)),     # the middle button's selection
+                       guest_says(7, struct.pack("<II", 0, 2)),     # a picture
+                       guest_says(4, struct.pack("<II", 0, 1) + b"nobody asked"),
+                       guest_says(7, b""), guest_says(1, bytes(13))):
+            self.agent.feed(silent)
+            self.assertEqual((self.heard(), self.copied), ([], []))
+        # A request always has an answer: the guest's program waits for it.
+        for asked in (guest_says(8, struct.pack("<II", 0, 2)), REQUEST):
+            self.agent.feed(asked)
+            self.assertEqual(self.heard(), [(4, struct.pack("<II", 0, 0))])
+
+    def test_garbage(self) -> None:
+        for bad in (struct.pack("<II", 1, 1 << 31), guest_says(4, b"")[:-4] + struct.pack("<I", 1 << 31)):
+            with self.assertRaises(ValueError):
+                self.agent.feed(bad)
+            self.setUp()
+
+    @unittest.skipIf(clipboard.QGuiApplication is None, "no PyQt")
+    def test_bridge_process(self) -> None:
+        arguments, end, why = clipboard.share()
+        self.assertEqual((len(arguments), why), (6, ""))
+        with end:
+            end.settimeout(30)
+            end.sendall(HELLO)
+            self.assertEqual(guest_hears(end.recv(4096))[0][0], 6)
+            end.shutdown(socket.SHUT_WR)        # the machine is gone: so is the bridge
+            while end.recv(4096):
+                pass
 
 
 if __name__ == "__main__":

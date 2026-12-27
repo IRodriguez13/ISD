@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import ast
 import os
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -32,10 +34,12 @@ except ImportError:
         print("SKIP: no PyQt")
         sys.exit(0)
 
-from studio import ROOT, engine, gui, kernel  # noqa: E402
-from studio_test import LOCKED, MISSING, Case, fake_kernel  # noqa: E402
+from studio import ROOT, clipboard, engine, gui, kernel  # noqa: E402
+from studio_test import (GRAB, HELLO, LOCKED, MISSING, REQUEST, TEXT, Case, fake_kernel,  # noqa: E402
+                         guest_hears, guest_says)
 
 LEFT = Qt.MouseButton.LeftButton
+NO_CLIPBOARD = " Text cannot be copied to it or from it: that needs an X display."
 app = QApplication([])
 
 
@@ -165,6 +169,12 @@ class Studio(Case):
         self.patch(gui.machine, "has_kvm", lambda: False)
         self.click(w.start_other)
         self.assertIn("KVM", self.launched())
+        # The clipboard is a detail: without it the machine runs, and it says so.
+        self.assertNotIn(gui.tr(NO_CLIPBOARD), w.step.text())
+        self.patch(gui.machine.clipboard, "share", lambda: ([], None, clipboard.NO_DISPLAY))
+        self.click(w.start_other)
+        self.assertTrue(self.launched().endswith(gui.tr(NO_CLIPBOARD)))
+        self.assertIn(gui.tr(NO_CLIPBOARD), gui.SPANISH.values() if gui.language == "es" else gui.SPANISH)
         # Not while an image is being made.
         self.use_kernel(self.good)
         self.hold.clear()
@@ -195,7 +205,7 @@ class Studio(Case):
         w = self.window
         started = threading.Event()
         self.patch(gui.machine, "start", lambda image: (self.hold.wait(), started.set(), {
-            "event": "started", "image": str(image), "format": "raw", "kvm": True})[-1])
+            "event": "started", "image": str(image), "format": "raw", "kvm": True, "clipboard": True})[-1])
         self.hold.clear()
         w.launch(self.disk())
         threading.Timer(0.2, self.hold.set).start()
@@ -357,6 +367,66 @@ class Studio(Case):
         if isinstance(node, ast.BinOp):
             return {node.left.value + kernel.IN_ISO}
         return set()
+
+
+class Bridge(unittest.TestCase):
+    """studio/clipboard.py on Qt's clipboard, with this test as the guest's agent."""
+
+    def setUp(self) -> None:
+        self.guest, host = socket.socketpair()
+        self.addCleanup(self.guest.close)
+        self.addCleanup(host.close)
+        self.guest.settimeout(10)
+        self.ended = False
+        self.host = app.clipboard()
+        self.host.clear()
+        self.bridge = clipboard.Bridge(host, self.host, lambda: setattr(self, "ended", True))
+
+    def hears(self, *kinds: int) -> bytes:
+        """Wait for messages of @kinds; return the body of the last one."""
+        data = b""
+        self.guest.setblocking(False)
+        for _ in range(200):
+            app.processEvents()
+            try:
+                data += self.guest.recv(1 << 20)
+            except BlockingIOError:
+                QTest.qWait(5)
+            try:
+                heard = guest_hears(data)
+            except (AssertionError, struct.error):      # half a message
+                continue
+            if len(heard) >= len(kinds):
+                self.assertEqual([kind for kind, _ in heard], list(kinds))
+                return heard[-1][1]
+        self.fail(f"the guest did not hear {kinds}")
+
+    def test_both_ways(self) -> None:
+        self.guest.sendall(HELLO)
+        self.hears(6, 14)
+        self.guest.sendall(GRAB)
+        self.hears(8)
+        self.guest.sendall(guest_says(4, struct.pack("<II", 0, 1) + TEXT.encode()))
+        for _ in range(200):
+            if self.host.text() == TEXT:
+                break
+            QTest.qWait(5)
+        self.assertEqual(self.host.text(), TEXT)
+        # More than a socket holds, and the guest takes its time.
+        big = TEXT * 20000
+        self.guest.sendall(REQUEST)
+        self.assertEqual(self.hears(4)[8:].decode(), TEXT)
+        self.bridge.agent.text = lambda: big
+        self.guest.sendall(REQUEST)
+        self.assertEqual(self.hears(4)[8:].decode(), big)
+
+    def test_ends_with_the_machine(self) -> None:
+        self.guest.close()
+        for _ in range(200):
+            if self.ended:
+                break
+            QTest.qWait(5)
+        self.assertTrue(self.ended)
 
 
 if __name__ == "__main__":
