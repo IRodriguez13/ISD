@@ -38,7 +38,9 @@ Making an image needs `mmdebstrap`, `unshare`, `uidmap`, `e2fsprogs`,
 `grub-common`, `grub-pc-bin`, `tar` and `coreutils`, and user namespaces.
 A format other than raw also needs `qemu-img`. The development kernel, when
 it is not already built, also needs `git`, `make`, a compiler, `nasm`,
-`grub-mkrescue`, `xorriso` and Rust nightly. Studio names what is missing
+`grub-mkrescue`, `xorriso` and a Rust nightly with rust-src. Studio picks
+whichever installed nightly can build the kernel; the name is not fixed.
+Studio names what is missing
 and the `apt` line that installs it, before it starts.
 
 ## Starting an image

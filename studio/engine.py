@@ -37,10 +37,9 @@ TOOLS = (("mmdebstrap", "mmdebstrap"), ("unshare", "util-linux"),
 KERNEL_FETCH = (("git", "git"),)
 KERNEL_BUILD = (("make", "make"), ("gcc", "build-essential"), ("ld", "binutils"),
                 ("nasm", "nasm"), ("objdump", "binutils"), ("python3", "python3"),
-                ("grub-mkrescue", "grub-pc-bin"), ("xorriso", "xorriso"),
-                ("cargo", ""), ("rustc", ""))
+                ("grub-mkrescue", "grub-pc-bin"), ("xorriso", "xorriso"))
 SBIN = "/usr/sbin:/sbin"
-CARGO_BIN = Path.home() / ".cargo" / "bin"
+CARGO_BIN = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")) / "bin"
 
 # What the Debian builder prints, and the step it means.
 BUILD_STEPS = (
@@ -266,10 +265,25 @@ def missing_tools(fmt: str = "raw", choice: str = kernel.DEVELOPMENT) -> list[tu
     elif _iso(choice):
         need.append(("xorriso", "xorriso"))
     missing = [(t, p) for t, p in need if not which(t)]
+    if choice == kernel.DEVELOPMENT and "kernel-build" in {
+            step for step, _ in kernel.development_steps()} and not rust_for_kernel():
+        missing.append(("rustc", ""))
     if not (bootdisk.GRUB_DIR / "boot.img").is_file() or any(
             not (bootdisk.GRUB_DIR / f"{mod}.mod").is_file() for mod in bootdisk.GRUB_MODULES):
         missing.append(("GRUB for BIOS", "grub-pc-bin"))
     return missing
+
+
+def rust_for_kernel() -> bool:
+    """Whether some installed Rust can build the kernel. The name is not fixed."""
+    script = kernel.IR0_ROOT / "scripts" / "rust_toolchain.sh"
+    if script.is_file():
+        done = subprocess.run([str(script)], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              check=False)
+        return done.returncode == 0
+    # The tree is not here yet: a compiler and cargo are enough to start.
+    return bool(which("rustc") and which("cargo"))
 
 
 def missing_message(missing: list[tuple[str, str]]) -> tuple:
